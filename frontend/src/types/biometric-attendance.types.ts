@@ -34,6 +34,8 @@ export interface DailyAttendanceDto {
   resolvedBy?: string | null
   resolvedAt?: string | null
   resolutionNotes?: string | null
+  isExcusedPostNightRest?: boolean
+  source?: string
 }
 
 export interface BulkResolvePreviewItem {
@@ -115,6 +117,10 @@ export interface ShiftDefinitionDto {
   isOvernightShift: boolean
   nightShiftStart?: string
   nightShiftEnd?: string
+  earlyArrivalMarginMinutes: number
+  lateArrivalMarginMinutes: number
+  earlyDepartureMarginMinutes: number
+  maxOvertimeMarginMinutes: number
   isActive: boolean
   assignedEmployeeCount?: number
 }
@@ -130,6 +136,10 @@ export interface CreateShiftDefinitionRequest {
   isOvernightShift: boolean
   nightShiftStart?: string
   nightShiftEnd?: string
+  earlyArrivalMarginMinutes?: number
+  lateArrivalMarginMinutes?: number
+  earlyDepartureMarginMinutes?: number
+  maxOvertimeMarginMinutes?: number
 }
 
 export interface UpdateShiftDefinitionRequest {
@@ -143,6 +153,10 @@ export interface UpdateShiftDefinitionRequest {
   isOvernightShift: boolean
   nightShiftStart?: string
   nightShiftEnd?: string
+  earlyArrivalMarginMinutes?: number
+  lateArrivalMarginMinutes?: number
+  earlyDepartureMarginMinutes?: number
+  maxOvertimeMarginMinutes?: number
   isActive: boolean
 }
 
@@ -156,3 +170,104 @@ export interface DailyAttendanceFilterParams {
   pageSize?: number
 }
 
+
+export interface CompanyCalendarHolidayDto {
+  id: string
+  date: string // YYYY-MM-DD
+  title: string
+  isRecurringYearly: boolean
+  restDayOfWeek?: number | null
+  createdAt?: string
+}
+
+export interface CreateCompanyCalendarHolidayRequest {
+  date: string // YYYY-MM-DD
+  title: string
+  isRecurringYearly: boolean
+}
+
+export interface AttendanceRulesDto {
+  id: string
+  graceLateMinutes: number
+  graceMode: GraceDeductionMode
+  duplicateScanWindowSeconds: number
+  maxShiftHours: number
+  overtimeThresholdMinutes: number
+  morningCutoffTime: string
+  eveningCutoffTime: string
+  defaultEarlyArrivalMarginMinutes: number
+  defaultLateArrivalMarginMinutes: number
+  defaultEarlyDepartureMarginMinutes: number
+  defaultMaxOvertimeMarginMinutes: number
+  deviceGapThresholdPercentage: number
+  updatedAt?: string | null
+  updatedBy?: string | null
+}
+
+export interface UpdateAttendanceRulesRequest {
+  graceLateMinutes: number
+  graceMode: GraceDeductionMode
+  duplicateScanWindowSeconds: number
+  maxShiftHours: number
+  overtimeThresholdMinutes: number
+  morningCutoffTime: string
+  eveningCutoffTime: string
+  defaultEarlyArrivalMarginMinutes: number
+  defaultLateArrivalMarginMinutes: number
+  defaultEarlyDepartureMarginMinutes: number
+  defaultMaxOvertimeMarginMinutes: number
+  deviceGapThresholdPercentage: number
+}
+
+export type BiometricDeviceStatus = 0 | 1 | 2 | 3 // 0=Offline, 1=Online, 2=Connecting, 3=Error
+
+export interface BiometricDeviceDto {
+  id: string
+  name: string
+  ipAddress: string
+  port: number
+  commKey: number
+  serialNumber?: string | null
+  deviceModel: string
+  firmwareVersion?: string | null
+  isActive: boolean
+  status: BiometricDeviceStatus
+  lastPingAt?: string | null
+  lastSyncAt?: string | null
+  syncIntervalSeconds: number
+  lastError?: string | null
+}
+
+export interface CreateBiometricDeviceRequest {
+  name: string
+  ipAddress: string
+  port: number
+  commKey?: number
+  deviceModel?: string
+  syncIntervalSeconds?: number
+}
+
+export interface UpdateBiometricDeviceRequest {
+  name: string
+  ipAddress: string
+  port: number
+  commKey?: number
+  isActive: boolean
+  syncIntervalSeconds?: number
+}
+
+export interface LivePunchNotificationDto {
+  employeeId?: string | null
+  employeeCode: string
+  employeeName: string
+  departmentName?: string | null
+  punchTime: string
+  action: "CheckIn" | "CheckOut"
+  shiftName: string
+  isDutyRoster: boolean
+  statusText: string
+  badgeVariant: "checkin" | "checkout" | "night"
+  isLate: boolean
+  lateMinutes: number
+  deviceName: string
+}

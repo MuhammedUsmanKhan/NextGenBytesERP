@@ -16,11 +16,29 @@ import {
   Check,
   CheckCheck,
   Settings2,
+  Sliders,
   ChevronLeft,
   ChevronRight,
+  X,
+  Lock,
+  History,
+  Sparkles,
+  User,
+  Info,
+  Radio,
 } from "lucide-react"
+import { CompanyHolidayModal } from "./CompanyHolidayModal"
+import { EmployeeAttendanceCalendarDrawer } from "./EmployeeAttendanceCalendarDrawer"
+import { BiometricDevicesModal } from "./BiometricDevicesModal"
+import { EmployeeCombobox } from "./EmployeeCombobox"
 import { useDefinitionList } from "@/hooks"
-import { useMonthAttendance, useBulkUpsertAttendance } from "../hooks/useAttendance"
+import { useMonthAttendance, useBulkUpsertAttendance, useRevertBiometric, useForceRecalculate } from "../hooks/useAttendance"
+import { useEmployeeList } from "../hooks/useEmployees"
+import { usePayrollRuns } from "../hooks/usePayrollRuns"
+import { AttendanceOverrideReasonModal } from "./AttendanceOverrideReasonModal"
+import { AttendanceAuditHistoryModal } from "./AttendanceAuditHistoryModal"
+import { AttendanceForceRecalculateModal } from "./AttendanceForceRecalculateModal"
+import { AttendanceRevertBiometricModal } from "./AttendanceRevertBiometricModal"
 import {
   useDailyAttendance,
   useAttendanceExceptions,
@@ -32,13 +50,21 @@ import ResolveExceptionModal from "./ResolveExceptionModal"
 import { BulkResolveModal } from "./BulkResolveModal"
 import ShiftSchedulesTab from "./ShiftSchedulesTab"
 import ShiftRosterTab from "./ShiftRosterTab"
+import AttendanceRulesTab from "./AttendanceRulesTab"
+import { OvertimeApprovalsTab } from "./OvertimeApprovalsTab"
+import { OvertimePoliciesTab } from "./OvertimePoliciesTab"
+import { OvertimeRateBreakdownDrawer } from "./OvertimeRateBreakdownDrawer"
+import { MonthlyOvertimeAdjustmentModal } from "./MonthlyOvertimeAdjustmentModal"
+import { useOvertimeRequests } from "../hooks/useOvertime"
+import { OvertimeRequestStatus } from "@/types/overtime.types"
 import { PayType } from "@/types/employee.types"
-import type { UpsertAttendanceItem } from "@/types/attendance.types"
+import type { UpsertAttendanceItem, AttendanceSummaryDto } from "@/types/attendance.types"
 import type { AttendanceExceptionDto } from "@/types/biometric-attendance.types"
 
-type ActiveTab = "roster" | "daily" | "exceptions" | "duty-roster" | "shifts"
+type ActiveTab = "roster" | "daily" | "exceptions" | "duty-roster" | "shifts" | "rules" | "overtime-approvals" | "overtime-policies"
 
 interface EditableRow {
+  summaryId?: string
   employeeId: string
   employeeCode: string
   employeeName: string
@@ -47,28 +73,54 @@ interface EditableRow {
   payType: PayType
   dailyShiftHours: number
   defaultNightShiftMinutes: number
+  basicRate?: number
 
   // Editable values
   daysPresent: number
   pendingExceptionsCount: number
   absentDays: number
+  weeklyOffDays?: number
+  holidayDays?: number
+  totalPayableDays?: number
+  totalCalendarDays?: number
   lateMinutes: number
   nightShiftsCount: number
   overtimeMinutes: number
+  overtimeHours?: number
   isDirty: boolean
+
+  // Rate-Aware Overtime Breakdown & Adjustments
+  overtimeRateBreakdownJson?: string | null
+  approvedAdjustmentsOvertimeMinutes?: number
+  approvedAdjustmentsOvertimeAmount?: number
+  finalPayableOvertimeAmount?: number
+
+  // Override & Concurrency tracking
+  isManualOverride?: boolean
+  overriddenFields?: string[]
+  overrideReason?: string | null
+  overriddenBy?: string | null
+  overriddenAt?: string | null
+  latestBiometricValues?: string | null
+  originalBiometricValues?: string | null
+  rowVersion?: string | null
 }
 
 export default function AttendancePage() {
   const [activeTab, setActiveTab] = useState<ActiveTab>("roster")
   const [monthYear, setMonthYear] = useState("2026-08")
   const [category, setCategory] = useState("")
-  const [search, setSearch] = useState("")
   const [rows, setRows] = useState<Record<string, EditableRow>>({})
 
-  // Modals state
+  // Modals & Calendar Drawer state
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false)
+  const [isDevicesModalOpen, setIsDevicesModalOpen] = useState(false)
   const [isBulkResolveModalOpen, setIsBulkResolveModalOpen] = useState(false)
+  const [isHolidayModalOpen, setIsHolidayModalOpen] = useState(false)
+  const [isCalendarDrawerOpen, setIsCalendarDrawerOpen] = useState(false)
+  const [selectedCalendarEmployeeId, setSelectedCalendarEmployeeId] = useState<string | null>(null)
   const [selectedException, setSelectedException] = useState<AttendanceExceptionDto | null>(null)
+  const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>("")
 
   // Daily punch filters & pagination
   const [dailyStartDate, setDailyStartDate] = useState("2026-08-01")
@@ -104,21 +156,66 @@ export default function AttendancePage() {
   const { data: attendanceData, isLoading, refetch } = useMonthAttendance({
     monthYear,
     category: category || undefined,
-    search: search || undefined,
   })
 
   const bulkMutation = useBulkUpsertAttendance()
   const syncMutation = useSyncBiometricSummary()
   const recalcMutation = useRecalculateAttendance()
+  const revertMutation = useRevertBiometric()
+  const forceRecalcMutation = useForceRecalculate()
+
+  const { data: payrollRunsData } = usePayrollRuns({ page: 1, pageSize: 50 })
+  const isPayrollLocked = useMemo(() => {
+    const run = payrollRunsData?.items?.find((r: any) => r.monthYear === monthYear)
+    return run ? (run.status === 2 || run.status === 3) : false
+  }, [payrollRunsData, monthYear])
+
+  const [isOverrideReasonModalOpen, setIsOverrideReasonModalOpen] = useState(false)
+  const [isAuditModalOpen, setIsAuditModalOpen] = useState(false)
+  const [selectedAuditSummary, setSelectedAuditSummary] = useState<AttendanceSummaryDto | null>(null)
+  const [isForceRecalcModalOpen, setIsForceRecalcModalOpen] = useState(false)
+  const [isRevertModalOpen, setIsRevertModalOpen] = useState(false)
+  const [selectedRevertSummary, setSelectedRevertSummary] = useState<AttendanceSummaryDto | null>(null)
+
+  // Overtime Modals & State
+  const [selectedBreakdownSummary, setSelectedBreakdownSummary] = useState<AttendanceSummaryDto | null>(null)
+  const [selectedAdjustSummary, setSelectedAdjustSummary] = useState<AttendanceSummaryDto | null>(null)
 
   const { data: deptData } = useDefinitionList("departments", { page: 1, pageSize: 100 })
   const departments = deptData?.items?.map((d: any) => ({ id: d.id, name: d.name })) || []
 
   const { data: exceptions = [], isLoading: isLoadingExceptions } = useAttendanceExceptions(monthYear)
 
+  // Pending Overtime count for queue badge
+  const { data: pendingRequests = [] } = useOvertimeRequests({
+    monthYear,
+    status: OvertimeRequestStatus.Pending,
+  })
+  const pendingOvertimeCount = pendingRequests.length
+
+  const { data: allEmployeesData } = useEmployeeList({ pageSize: 1000, status: "Active" })
+  const masterEmployees = useMemo(() => allEmployeesData?.items || [], [allEmployeesData])
+  const sortedEmployees = useMemo(() => {
+    return [...masterEmployees].sort((a, b) => (a.code || "").localeCompare(b.code || ""))
+  }, [masterEmployees])
+  const selectedEmployee = useMemo(() => {
+    return masterEmployees.find((e) => e.id === selectedEmployeeId) || null
+  }, [masterEmployees, selectedEmployeeId])
+
+  const employees = useMemo(() => {
+    if (!attendanceData) return []
+    return attendanceData.map((a) => ({
+      id: a.employeeId,
+      fullName: a.employeeName,
+      code: a.employeeCode,
+      departmentName: a.departmentName,
+    }))
+  }, [attendanceData])
+
   const { data: dailyData, isLoading: isLoadingDaily } = useDailyAttendance({
     startDate: dailyStartDate || undefined,
     endDate: dailyEndDate || undefined,
+    employeeId: selectedEmployeeId || undefined,
     hasException: dailyHasException,
     page: dailyPage,
     pageSize: dailyPageSize,
@@ -131,6 +228,7 @@ export default function AttendancePage() {
     const initialMap: Record<string, EditableRow> = {}
     for (const item of attendanceData) {
       initialMap[item.employeeId] = {
+        summaryId: item.id,
         employeeId: item.employeeId,
         employeeCode: item.employeeCode,
         employeeName: item.employeeName,
@@ -139,13 +237,31 @@ export default function AttendancePage() {
         payType: item.payType,
         dailyShiftHours: item.dailyShiftHours,
         defaultNightShiftMinutes: item.defaultNightShiftMinutes,
+        basicRate: item.basicRate,
         daysPresent: item.daysPresent,
         pendingExceptionsCount: item.pendingExceptionsCount ?? 0,
         absentDays: item.absentDays,
+        weeklyOffDays: item.weeklyOffDays ?? 0,
+        holidayDays: item.holidayDays ?? 0,
+        totalPayableDays: item.totalPayableDays ?? 0,
+        totalCalendarDays: item.totalCalendarDays ?? 0,
         lateMinutes: item.lateMinutes,
         nightShiftsCount: item.nightShiftsCount,
         overtimeMinutes: item.overtimeMinutes,
+        overtimeHours: item.overtimeHours,
         isDirty: false,
+        overtimeRateBreakdownJson: item.overtimeRateBreakdownJson,
+        approvedAdjustmentsOvertimeMinutes: item.approvedAdjustmentsOvertimeMinutes,
+        approvedAdjustmentsOvertimeAmount: item.approvedAdjustmentsOvertimeAmount,
+        finalPayableOvertimeAmount: item.finalPayableOvertimeAmount,
+        isManualOverride: item.isManualOverride,
+        overriddenFields: item.overriddenFields || [],
+        overrideReason: item.overrideReason,
+        overriddenBy: item.overriddenBy,
+        overriddenAt: item.overriddenAt,
+        latestBiometricValues: item.latestBiometricValues,
+        originalBiometricValues: item.originalBiometricValues,
+        rowVersion: item.rowVersion,
       }
     }
     setRows(initialMap)
@@ -160,13 +276,28 @@ export default function AttendancePage() {
       const current = prev[employeeId]
       if (!current) return prev
 
+      const updated = {
+        ...current,
+        [field]: value,
+        isDirty: true,
+      }
+
+      // Smart Dual-Sync: When absentDays is edited on a monthly salaried employee
+      if (field === "absentDays" && current.payType !== PayType.DailyWage) {
+        const totalDays = current.totalCalendarDays || 30
+        const offDays = (current.weeklyOffDays ?? 0) + (current.holidayDays ?? 0)
+        const scheduledWorkdays = Math.max(0, totalDays - offDays)
+        const newAbsent = Math.max(0, value)
+        updated.daysPresent = Math.max(0, scheduledWorkdays - newAbsent)
+        updated.totalPayableDays = Math.max(0, totalDays - newAbsent)
+      } else if (field === "daysPresent" && current.payType !== PayType.DailyWage) {
+        const totalDays = current.totalCalendarDays || 30
+        updated.totalPayableDays = Math.max(0, totalDays - (current.absentDays ?? 0))
+      }
+
       return {
         ...prev,
-        [employeeId]: {
-          ...current,
-          [field]: value,
-          isDirty: true,
-        },
+        [employeeId]: updated,
       }
     })
   }
@@ -176,6 +307,16 @@ export default function AttendancePage() {
   }, [rows])
 
   const handleSaveAll = () => {
+    if (isPayrollLocked) {
+      alert("Attendance is locked for this period because payroll has been approved or paid.")
+      return
+    }
+    const dirtyItems = Object.values(rows).filter((r) => r.isDirty)
+    if (dirtyItems.length === 0) return
+    setIsOverrideReasonModalOpen(true)
+  }
+
+  const handleConfirmOverrideReason = (reason: string) => {
     const dirtyItems = Object.values(rows).filter((r) => r.isDirty)
     if (dirtyItems.length === 0) return
 
@@ -187,12 +328,15 @@ export default function AttendancePage() {
       overtimeMinutes: Number(r.overtimeMinutes) || 0,
       overtimeHours: Math.round(((Number(r.overtimeMinutes) || 0) / 60) * 100) / 100,
       nightShiftsCount: Number(r.nightShiftsCount) || 0,
+      rowVersion: r.rowVersion,
+      overrideReason: reason,
     }))
 
     bulkMutation.mutate(
-      { monthYear, items },
+      { monthYear, items, overrideReason: reason },
       {
         onSuccess: () => {
+          setIsOverrideReasonModalOpen(false)
           setRows((prev) => {
             const next = { ...prev }
             for (const key of Object.keys(next)) {
@@ -200,6 +344,45 @@ export default function AttendancePage() {
             }
             return next
           })
+          refetch()
+        },
+      }
+    )
+  }
+
+  const handleConfirmForceRecalculate = (reason: string) => {
+    forceRecalcMutation.mutate(
+      { monthYear, confirmationText: "CONFIRM", reason },
+      {
+        onSuccess: () => {
+          setIsForceRecalcModalOpen(false)
+          refetch()
+        },
+      }
+    )
+  }
+
+  const monthCalendarContext = useMemo(() => {
+    const firstEmp = attendanceData?.[0]
+    const totalDays = firstEmp?.totalCalendarDays || 30
+    const offDays = (firstEmp?.weeklyOffDays ?? 0) + (firstEmp?.holidayDays ?? 0)
+    const workingDays = Math.max(0, totalDays - offDays)
+    return {
+      totalDays,
+      workingDays,
+      offDays,
+      weeklyOffs: firstEmp?.weeklyOffDays ?? 0,
+      holidays: firstEmp?.holidayDays ?? 0,
+    }
+  }, [attendanceData])
+
+  const handleConfirmRevertBiometric = (fields: string[]) => {
+    if (!selectedRevertSummary) return
+    revertMutation.mutate(
+      { id: selectedRevertSummary.id, request: { fields, rowVersion: selectedRevertSummary.rowVersion } },
+      {
+        onSuccess: () => {
+          setIsRevertModalOpen(false)
           refetch()
         },
       }
@@ -259,6 +442,7 @@ export default function AttendancePage() {
 
   const filteredExceptions = useMemo(() => {
     return exceptions.filter((ex) => {
+      if (selectedEmployeeId && ex.employeeId !== selectedEmployeeId) return false
       const isSingle = ex.isSinglePunchMissing || ex.exceptionType === "SINGLE_PUNCH_MISSING"
       if (exceptionFilterType === "SINGLE_PUNCH" && !isSingle) return false
       if (exceptionFilterType === "NIGHT" && ex.exceptionType !== "UNSCHEDULED_NIGHT_SHIFT") return false
@@ -340,7 +524,43 @@ export default function AttendancePage() {
     return <span className="text-slate-400">--:--</span>
   }
 
-  const rowList = Object.values(rows)
+  const rowList = useMemo(() => {
+    let list = Object.values(rows)
+    if (selectedEmployeeId) {
+      list = list.filter((r) => r.employeeId === selectedEmployeeId)
+    }
+    return list
+  }, [rows, selectedEmployeeId])
+
+  const activeCalendarEmployee = useMemo(() => {
+    if (!selectedCalendarEmployeeId) return null
+    const row = rows[selectedCalendarEmployeeId]
+    if (!row) return null
+    const original = attendanceData?.find((a) => a.employeeId === selectedCalendarEmployeeId)
+    return {
+      ...(original || {}),
+      employeeId: row.employeeId,
+      employeeCode: row.employeeCode,
+      employeeName: row.employeeName,
+      category: row.category,
+      departmentName: row.departmentName,
+      payType: row.payType,
+      daysPresent: row.daysPresent,
+      absentDays: row.absentDays,
+      lateMinutes: row.lateMinutes,
+      nightShiftsCount: row.nightShiftsCount,
+      overtimeHours: row.overtimeHours,
+      overtimeMinutes: row.overtimeMinutes,
+      pendingExceptionsCount: row.pendingExceptionsCount,
+      weeklyOffDays: row.weeklyOffDays ?? original?.weeklyOffDays ?? 0,
+      holidayDays: row.holidayDays ?? original?.holidayDays ?? 0,
+      totalCalendarDays: row.totalCalendarDays ?? original?.totalCalendarDays ?? 30,
+      totalPayableDays: row.totalPayableDays ?? original?.totalPayableDays ?? 0,
+      isManualOverride: row.isDirty || (row.overriddenFields && row.overriddenFields.length > 0) || original?.isManualOverride,
+      overriddenFields: row.overriddenFields || original?.overriddenFields || [],
+      overrideReason: row.overrideReason || original?.overrideReason || "",
+    } as AttendanceSummaryDto
+  }, [selectedCalendarEmployeeId, rows, attendanceData])
 
   return (
     <div className="space-y-6">
@@ -357,17 +577,23 @@ export default function AttendancePage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          {/* Global Payroll Month Selector */}
-          <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-xl shadow-2xs">
-            <Calendar className="w-4 h-4 text-blue-600 shrink-0" />
-            <span className="text-xs font-semibold text-slate-700">Payroll Month:</span>
-            <input
-              type="month"
-              value={monthYear}
-              onChange={(e) => handleMonthChange(e.target.value)}
-              className="text-xs font-bold text-slate-900 bg-transparent focus:outline-hidden font-mono cursor-pointer"
-            />
-          </div>
+          <button
+            onClick={() => setIsHolidayModalOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-700 font-medium text-xs shadow-2xs transition-colors cursor-pointer"
+            title="Manage official paid company holidays and absence exemptions"
+          >
+            <Calendar className="w-3.5 h-3.5 text-sky-600" />
+            <span>Company Holidays 📅</span>
+          </button>
+
+          <button
+            onClick={() => setIsDevicesModalOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 font-medium text-xs shadow-2xs transition-colors cursor-pointer"
+            title="Configure real-time ZKTeco K40 devices and live TCP sync"
+          >
+            <Radio className="w-3.5 h-3.5 text-blue-600 animate-pulse" />
+            <span>Biometric Devices (Live)</span>
+          </button>
 
           <button
             onClick={() => setIsUploadModalOpen(true)}
@@ -379,12 +605,22 @@ export default function AttendancePage() {
 
           <button
             onClick={handleRecalculateAttendance}
-            disabled={recalcMutation.isPending}
+            disabled={recalcMutation.isPending || isPayrollLocked}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-medium text-xs shadow-2xs transition-colors cursor-pointer disabled:opacity-50"
             title="Re-pair punches and recalculate late minutes and overtime from latest rosters"
           >
             <RefreshCw className={`w-3.5 h-3.5 text-indigo-600 ${recalcMutation.isPending ? "animate-spin" : ""}`} />
             <span>{recalcMutation.isPending ? "Recalculating..." : "Recalculate Attendance"}</span>
+          </button>
+
+          <button
+            onClick={() => setIsForceRecalcModalOpen(true)}
+            disabled={forceRecalcMutation.isPending || isPayrollLocked}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 font-medium text-xs shadow-2xs transition-colors cursor-pointer disabled:opacity-50"
+            title="Force recalculate attendance for this month, discarding all manual overrides"
+          >
+            <RotateCcw className={`w-3.5 h-3.5 text-rose-600 ${forceRecalcMutation.isPending ? "animate-spin" : ""}`} />
+            <span>Force Recalculate</span>
           </button>
 
           <button
@@ -437,11 +673,105 @@ export default function AttendancePage() {
         </div>
       </div>
 
+      {/* Unified Enterprise Filter Bar (SAP Fiori List-Report Pattern) */}
+      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 space-y-3">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            {/* 1. Global Payroll Month */}
+            <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-xl shadow-2xs">
+              <Calendar className="w-4 h-4 text-blue-600 shrink-0" />
+              <span className="text-xs font-semibold text-slate-700">Payroll Month:</span>
+              <input
+                type="month"
+                value={monthYear}
+                onChange={(e) => handleMonthChange(e.target.value)}
+                className="text-xs font-bold text-slate-900 bg-transparent focus:outline-hidden font-mono cursor-pointer"
+              />
+            </div>
+
+            {/* 2. Category Filter Tabs */}
+            <div className="flex items-center gap-1 bg-slate-50 border border-slate-200 p-1 rounded-xl">
+              {[
+                { label: "All Categories", value: "" },
+                { label: "Salaries Labor", value: "Salaries Labor" },
+                { label: "Daily Wages", value: "Daily Wages" },
+                { label: "Office Staff", value: "Office Staff" },
+              ].map((tab) => (
+                <button
+                  key={tab.value}
+                  onClick={() => {
+                    setCategory(tab.value)
+                    setDailyPage(1)
+                    setExceptionPage(1)
+                  }}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
+                    category === tab.value
+                      ? "bg-blue-600 text-white shadow-xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* 3. Searchable Combobox for 900+ Employees (Instant Typeahead + Category-aware) */}
+          <div className="w-full lg:w-96">
+            <EmployeeCombobox
+              employees={sortedEmployees}
+              selectedId={selectedEmployeeId}
+              onSelect={(id) => {
+                setSelectedEmployeeId(id)
+                setDailyPage(1)
+                setExceptionPage(1)
+              }}
+              categoryFilter={category}
+              placeholder="Search 900+ employees by name or code..."
+            />
+          </div>
+        </div>
+
+        {/* Active Investigation Context Pill */}
+        {selectedEmployee && (
+          <div className="flex items-center justify-between text-xs bg-blue-50/90 border border-blue-200 text-blue-950 px-3.5 py-2 rounded-xl animate-in fade-in duration-150">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="font-semibold text-blue-700">Synchronized Employee Context:</span>
+              <span className="font-mono font-bold text-blue-900 bg-blue-100/70 px-2 py-0.5 rounded-md">
+                [{selectedEmployee.code}]
+              </span>
+              <span className="font-bold text-slate-900">{selectedEmployee.fullName}</span>
+              <span className="text-[11px] px-2 py-0.5 rounded-full bg-slate-200/80 font-semibold text-slate-700">
+                {selectedEmployee.departmentName || selectedEmployee.category}
+              </span>
+              <span className="text-slate-400">•</span>
+              <span className="text-slate-500 text-[11px]">All operational tabs below are filtered to this worker</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSelectedEmployeeId("")}
+              className="inline-flex items-center gap-1 font-semibold text-blue-700 hover:text-blue-900 hover:underline cursor-pointer shrink-0 ml-2"
+            >
+              <span>Clear Filter</span>
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
+        {/* Notice for master configuration tabs */}
+        {selectedEmployeeId && ["shifts", "rules"].includes(activeTab) && (
+          <div className="rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-800 flex items-center gap-2 animate-in fade-in duration-150">
+            <Info className="w-4 h-4 text-sky-600 shrink-0" />
+            <span>Company-wide policy configuration — Employee filter is ignored for master policy settings.</span>
+          </div>
+        )}
+      </div>
+
       {/* Main Tab Switcher */}
-      <div className="flex border-b border-slate-200 gap-6">
+      <div className="flex border-b border-slate-200 gap-6 overflow-x-auto scrollbar-none">
         <button
           onClick={() => setActiveTab("roster")}
-          className={`pb-3 text-sm font-semibold border-b-2 transition-all flex items-center gap-2 cursor-pointer ${
+          className={`pb-3 text-sm font-semibold border-b-2 transition-all flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0 ${
             activeTab === "roster"
               ? "border-blue-600 text-blue-600"
               : "border-transparent text-slate-500 hover:text-slate-800"
@@ -453,7 +783,7 @@ export default function AttendancePage() {
 
         <button
           onClick={() => setActiveTab("daily")}
-          className={`pb-3 text-sm font-semibold border-b-2 transition-all flex items-center gap-2 cursor-pointer ${
+          className={`pb-3 text-sm font-semibold border-b-2 transition-all flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0 ${
             activeTab === "daily"
               ? "border-blue-600 text-blue-600"
               : "border-transparent text-slate-500 hover:text-slate-800"
@@ -470,7 +800,7 @@ export default function AttendancePage() {
 
         <button
           onClick={() => setActiveTab("exceptions")}
-          className={`pb-3 text-sm font-semibold border-b-2 transition-all flex items-center gap-2 cursor-pointer ${
+          className={`pb-3 text-sm font-semibold border-b-2 transition-all flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0 ${
             activeTab === "exceptions"
               ? "border-blue-600 text-blue-600"
               : "border-transparent text-slate-500 hover:text-slate-800"
@@ -487,7 +817,7 @@ export default function AttendancePage() {
 
         <button
           onClick={() => setActiveTab("duty-roster")}
-          className={`pb-3 text-sm font-semibold border-b-2 transition-all flex items-center gap-2 cursor-pointer ${
+          className={`pb-3 text-sm font-semibold border-b-2 transition-all flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0 ${
             activeTab === "duty-roster"
               ? "border-blue-600 text-blue-600"
               : "border-transparent text-slate-500 hover:text-slate-800"
@@ -498,8 +828,27 @@ export default function AttendancePage() {
         </button>
 
         <button
+          onClick={() => setActiveTab("overtime-approvals")}
+          className={`pb-3 text-sm font-semibold border-b-2 transition-all flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0 ${
+            activeTab === "overtime-approvals"
+              ? "border-blue-600 text-blue-600"
+              : "border-transparent text-slate-500 hover:text-slate-800"
+          }`}
+        >
+          <Clock className="w-4 h-4 text-amber-500" />
+          <span>Overtime Approvals</span>
+          {pendingOvertimeCount > 0 && (
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300">
+              {pendingOvertimeCount} Pending
+            </span>
+          )}
+        </button>
+
+        <div className="h-5 w-px bg-slate-200 my-auto shrink-0" aria-hidden="true" />
+
+        <button
           onClick={() => setActiveTab("shifts")}
-          className={`pb-3 text-sm font-semibold border-b-2 transition-all flex items-center gap-2 cursor-pointer ${
+          className={`pb-3 text-sm font-semibold border-b-2 transition-all flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0 ${
             activeTab === "shifts"
               ? "border-blue-600 text-blue-600"
               : "border-transparent text-slate-500 hover:text-slate-800"
@@ -508,11 +857,44 @@ export default function AttendancePage() {
           <Settings2 className="w-4 h-4" />
           <span>Shift Schedules & Policies</span>
         </button>
+
+        <button
+          onClick={() => setActiveTab("rules")}
+          className={`pb-3 text-sm font-semibold border-b-2 transition-all flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0 ${
+            activeTab === "rules"
+              ? "border-blue-600 text-blue-600"
+              : "border-transparent text-slate-500 hover:text-slate-800"
+          }`}
+        >
+          <Sliders className="w-4 h-4" />
+          <span>Attendance Rules</span>
+        </button>
       </div>
 
       {/* Tab 1: Monthly Summary Roster */}
       {activeTab === "roster" && (
         <div className="space-y-6 animate-in fade-in duration-150">
+          {/* Payroll Period Lock Warning Banner */}
+          {isPayrollLocked && (
+            <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 flex items-center justify-between shadow-xs">
+              <div className="flex items-center gap-3">
+                <div className="p-2.5 rounded-xl bg-amber-100 text-amber-800 shrink-0">
+                  <Lock className="w-5 h-5" />
+                </div>
+                <div>
+                  <h4 className="text-sm font-bold text-amber-950 flex items-center gap-2">
+                    <span>Payroll Locked for {monthYear}</span>
+                    <span className="px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider bg-amber-200 text-amber-900 border border-amber-300">
+                      Approved / Paid
+                    </span>
+                  </h4>
+                  <p className="text-xs text-amber-800 mt-0.5">
+                    Attendance records and salary calculations for this period are finalized and read-only. Unlocking requires salary approval reversal by an authorized payroll admin.
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
           {/* Summary Stat Cards */}
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
             <div className="bg-white p-3.5 rounded-2xl border border-slate-100 shadow-xs">
@@ -591,49 +973,15 @@ export default function AttendancePage() {
             </div>
           )}
 
-          {/* Filter Ribbon */}
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-xs p-4 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-semibold text-slate-500">Active Month:</span>
-                <span className="text-xs font-bold font-mono px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 border border-blue-100">
-                  {monthYear}
-                </span>
-                <span className="text-xs text-slate-400">({rowList.length} employees)</span>
-              </div>
-
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
-                {[
-                  { label: "All Categories", value: "" },
-                  { label: "Salaries Labor", value: "Salaries Labor" },
-                  { label: "Daily Wages", value: "Daily Wages" },
-                  { label: "Office Staff", value: "Office Staff" },
-                ].map((tab) => (
-                  <button
-                    key={tab.value}
-                    onClick={() => setCategory(tab.value)}
-                    className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
-                      category === tab.value
-                        ? "bg-blue-600 text-white shadow-xs"
-                        : "bg-slate-50 text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
-              </div>
+          {/* Calendar Month Summary Metrics */}
+          <div className="bg-white rounded-2xl border border-slate-100 shadow-xs p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
+            <div className="flex items-center gap-3">
+              <span className="font-mono font-bold text-slate-900 text-sm">{monthYear} Roster Summary</span>
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-mono font-medium">
+                <strong>{monthCalendarContext.totalDays}</strong> Total Days • <strong>{monthCalendarContext.workingDays}</strong> Working Days • <strong>{monthCalendarContext.offDays}</strong> Off/Hols
+              </span>
             </div>
-
-            <div className="relative">
-              <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input
-                type="text"
-                placeholder="Search employee by name or code..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="w-full pl-9 pr-4 py-2 text-sm rounded-xl border border-slate-200 text-slate-800 placeholder-slate-400 focus:outline-hidden focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
+            <span className="font-medium text-slate-600">Showing {rowList.length} employee(s)</span>
           </div>
 
           {/* Editable Attendance Table */}
@@ -645,19 +993,22 @@ export default function AttendancePage() {
                     <th className="py-3.5 px-4">Code</th>
                     <th className="py-3.5 px-4 min-w-[160px]">Employee</th>
                     <th className="py-3.5 px-4">Category</th>
-                    <th className="py-3.5 px-4 w-24">Present</th>
+                    <th className="py-3.5 px-4 w-24">Attended</th>
+                    <th className="py-3.5 px-4 w-24">Off / Hol</th>
+                    <th className="py-3.5 px-4 w-28">Paid Days</th>
                     <th className="py-3.5 px-4 w-28">Pending Review</th>
-                    <th className="py-3.5 px-4 w-24">True Absent</th>
+                    <th className="py-3.5 px-4 w-24">Absent</th>
                     <th className="py-3.5 px-4 w-24">Late (Mins)</th>
                     <th className="py-3.5 px-4 w-32">Nights (Count)</th>
                     <th className="py-3.5 px-4 w-32">Overtime (Mins)</th>
                     <th className="py-3.5 px-4 text-center">Status</th>
+                    <th className="py-3.5 px-4 text-center w-24">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {isLoading ? (
                     <tr>
-                      <td colSpan={10} className="py-12 text-center text-slate-400">
+                      <td colSpan={13} className="py-12 text-center text-slate-400">
                         <div className="inline-flex items-center gap-2">
                           <div className="w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
                           <span>Loading attendance roster for {monthYear}...</span>
@@ -666,7 +1017,7 @@ export default function AttendancePage() {
                     </tr>
                   ) : rowList.length === 0 ? (
                     <tr>
-                      <td colSpan={10} className="py-12 text-center text-slate-400">
+                      <td colSpan={13} className="py-12 text-center text-slate-400">
                         No active employees found matching the filters.
                       </td>
                     </tr>
@@ -675,17 +1026,56 @@ export default function AttendancePage() {
                       return (
                         <tr
                           key={r.employeeId}
-                          className={`hover:bg-slate-50/60 transition-colors ${
+                          className={`hover:bg-slate-50/80 transition-colors ${
                             r.isDirty ? "bg-blue-50/40" : ""
-                          }`}
+                          } ${selectedCalendarEmployeeId === r.employeeId ? "bg-sky-50/70 ring-1 ring-sky-300" : ""}`}
                         >
                           <td className="py-2.5 px-4 font-mono font-medium text-slate-700">
                             {r.employeeCode}
                           </td>
                           <td className="py-2.5 px-4">
-                            <div className="font-semibold text-slate-900">{r.employeeName}</div>
-                            <div className="text-[10px] text-slate-400">
-                              {r.dailyShiftHours}h Shift · {r.defaultNightShiftMinutes}m Nights
+                            <div className="flex items-center justify-between gap-2">
+                              <div>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedCalendarEmployeeId(r.employeeId)
+                                    setIsCalendarDrawerOpen(true)
+                                  }}
+                                  className="font-semibold text-slate-900 hover:text-sky-700 hover:underline text-left cursor-pointer flex items-center gap-1.5 group"
+                                  title="Click to view full monthly attendance calendar"
+                                >
+                                  <span>{r.employeeName}</span>
+                                  <Calendar className="w-3.5 h-3.5 text-slate-400 group-hover:text-sky-600 transition" />
+                                </button>
+                                <div className="text-[10px] text-slate-400">
+                                  {r.dailyShiftHours}h Day Shift · {r.departmentName || r.category}
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedCalendarEmployeeId(r.employeeId)
+                                    setIsCalendarDrawerOpen(true)
+                                  }}
+                                  className="p-1 rounded-md text-slate-400 hover:text-sky-600 hover:bg-sky-50 transition"
+                                  title="Open Attendance Calendar Drawer"
+                                >
+                                  <Calendar className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedEmployeeId(r.employeeId)
+                                    setActiveTab("daily")
+                                  }}
+                                  className="p-1 rounded-md text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition"
+                                  title="View Daily Punches for this employee"
+                                >
+                                  <Clock className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
                             </div>
                           </td>
                           <td className="py-2.5 px-4">
@@ -695,21 +1085,57 @@ export default function AttendancePage() {
                           </td>
 
                           <td className="py-2.5 px-4">
-                            <input
-                              type="number"
-                              min="0"
-                              max="31"
-                              step="1"
-                              value={r.daysPresent ?? ""}
-                              onChange={(e) =>
-                                handleCellChange(
-                                  r.employeeId,
-                                  "daysPresent",
-                                  Number(e.target.value)
-                                )
-                              }
-                              className="w-16 text-xs font-semibold rounded-lg border border-slate-300 px-2 py-1.5 font-mono text-center text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-blue-500"
-                            />
+                            <div className="relative inline-block">
+                              <input
+                                type="number"
+                                min="0"
+                                max="31"
+                                step="1"
+                                disabled={isPayrollLocked}
+                                value={r.daysPresent ?? ""}
+                                onChange={(e) =>
+                                  handleCellChange(
+                                    r.employeeId,
+                                    "daysPresent",
+                                    Number(e.target.value)
+                                  )
+                                }
+                                className={`w-16 text-xs font-semibold rounded-lg border px-2 py-1.5 font-mono text-center text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-blue-500 disabled:bg-slate-100 disabled:opacity-60 ${
+                                  r.overriddenFields?.includes("DaysPresent")
+                                    ? "border-purple-400 bg-purple-50/60 font-bold"
+                                    : "border-slate-300"
+                                }`}
+                                title={r.overriddenFields?.includes("DaysPresent") ? `Manually overridden (Reason: "${r.overrideReason || 'N/A'}")` : undefined}
+                              />
+                              {r.overriddenFields?.includes("DaysPresent") && (
+                                <span className="absolute -top-1 -right-1 h-2 w-2 rounded-full bg-purple-600 ring-2 ring-white" title="Manual override active" />
+                              )}
+                            </div>
+                          </td>
+
+                          <td className="py-2.5 px-4">
+                            <span
+                              className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-mono font-medium bg-slate-100 text-slate-700"
+                              title={`${r.weeklyOffDays ?? 0} Weekly Offs + ${r.holidayDays ?? 0} Holidays`}
+                            >
+                              {(r.weeklyOffDays ?? 0) + (r.holidayDays ?? 0)} Off
+                            </span>
+                          </td>
+
+                          <td className="py-2.5 px-4">
+                            {(() => {
+                              const paidDays = r.payType === PayType.DailyWage
+                                ? (r.daysPresent ?? 0)
+                                : Math.max(0, (r.totalCalendarDays || 30) - (r.absentDays ?? 0))
+                              return (
+                                <span
+                                  className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold font-mono bg-emerald-50 text-emerald-800 border border-emerald-200"
+                                  title={`Total Paid Days for payroll: ${paidDays} Days`}
+                                >
+                                  {paidDays} Paid
+                                </span>
+                              )
+                            })()}
                           </td>
 
                           <td className="py-2.5 px-4">
@@ -731,90 +1157,161 @@ export default function AttendancePage() {
                           </td>
 
                           <td className="py-2.5 px-4">
-                            <input
-                              type="number"
-                              min="0"
-                              max="31"
-                              step="1"
-                              value={r.absentDays ?? ""}
-                              onChange={(e) =>
-                                handleCellChange(
-                                  r.employeeId,
-                                  "absentDays",
-                                  Number(e.target.value)
-                                )
-                              }
-                              className={`w-16 text-xs font-semibold rounded-lg border px-2 py-1.5 font-mono text-center focus:outline-hidden focus:ring-2 focus:ring-blue-500 ${
-                                r.absentDays > 0
-                                  ? "border-rose-300 bg-rose-50/50 text-rose-700 font-bold"
-                                  : "border-slate-300 text-slate-900"
-                              }`}
-                            />
-                          </td>
-
-                          <td className="py-2.5 px-4">
-                            <input
-                              type="number"
-                              min="0"
-                              step="1"
-                              value={r.lateMinutes ?? ""}
-                              onChange={(e) =>
-                                handleCellChange(
-                                  r.employeeId,
-                                  "lateMinutes",
-                                  Number(e.target.value)
-                                )
-                              }
-                              className="w-20 text-xs font-semibold rounded-lg border border-slate-300 px-2 py-1.5 font-mono text-center text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-blue-500"
-                            />
-                          </td>
-
-                          <td className="py-2.5 px-4">
-                            <div className="flex items-center gap-1.5">
+                            <div className="relative inline-block">
                               <input
                                 type="number"
                                 min="0"
                                 max="31"
                                 step="1"
-                                value={r.nightShiftsCount ?? ""}
+                                disabled={isPayrollLocked}
+                                value={r.absentDays ?? ""}
                                 onChange={(e) =>
                                   handleCellChange(
                                     r.employeeId,
-                                    "nightShiftsCount",
+                                    "absentDays",
                                     Number(e.target.value)
                                   )
                                 }
-                                className="w-16 text-xs font-semibold rounded-lg border border-slate-300 px-2 py-1.5 font-mono text-center text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                                className={`w-16 text-xs font-semibold rounded-lg border px-2 py-1.5 font-mono text-center focus:outline-hidden focus:ring-2 focus:ring-blue-500 disabled:bg-slate-100 disabled:opacity-60 ${
+                                  r.overriddenFields?.includes("AbsentDays")
+                                    ? "border-purple-400 bg-purple-50/60 font-bold"
+                                    : r.absentDays > 0
+                                    ? "border-rose-300 bg-rose-50/50 text-rose-700 font-bold"
+                                    : "border-slate-300 text-slate-900"
+                                }`}
+                                title={r.overriddenFields?.includes("AbsentDays") ? `Manually overridden (Reason: "${r.overrideReason || 'N/A'}")` : undefined}
                               />
-                              {r.nightShiftsCount > 0 && (
-                                <span className="text-[10px] text-slate-400 font-mono">
-                                  ({r.nightShiftsCount * r.defaultNightShiftMinutes}m)
-                                </span>
+                              {r.overriddenFields?.includes("AbsentDays") && (
+                                <span className="absolute -top-1 -right-1 h-2 w-2 rounded-full bg-purple-600 ring-2 ring-white" title="Manual override active" />
                               )}
                             </div>
                           </td>
 
                           <td className="py-2.5 px-4">
-                            <div className="flex items-center gap-1.5">
+                            <div className="relative inline-block">
                               <input
                                 type="number"
                                 min="0"
                                 step="1"
-                                value={r.overtimeMinutes ?? ""}
+                                disabled={isPayrollLocked}
+                                value={r.lateMinutes ?? ""}
                                 onChange={(e) =>
                                   handleCellChange(
                                     r.employeeId,
-                                    "overtimeMinutes",
+                                    "lateMinutes",
                                     Number(e.target.value)
                                   )
                                 }
-                                className="w-20 text-xs font-semibold rounded-lg border border-slate-300 px-2 py-1.5 font-mono text-center text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                                className={`w-20 text-xs font-semibold rounded-lg border px-2 py-1.5 font-mono text-center text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-blue-500 disabled:bg-slate-100 disabled:opacity-60 ${
+                                  r.overriddenFields?.includes("LateMinutes")
+                                    ? "border-purple-400 bg-purple-50/60 font-bold"
+                                    : "border-slate-300"
+                                }`}
+                                title={r.overriddenFields?.includes("LateMinutes") ? `Manually overridden (Reason: "${r.overrideReason || 'N/A'}")` : undefined}
                               />
-                              {r.overtimeMinutes > 0 && (
-                                <span className="text-[10px] text-slate-400 font-mono">
-                                  ({(r.overtimeMinutes / 60).toFixed(1)}h)
-                                </span>
+                              {r.overriddenFields?.includes("LateMinutes") && (
+                                <span className="absolute -top-1 -right-1 h-2 w-2 rounded-full bg-purple-600 ring-2 ring-white" title="Manual override active" />
                               )}
+                            </div>
+                          </td>
+
+                          <td className="py-2.5 px-4">
+                            {r.category === "Office Staff" ? (
+                              <span
+                                className="inline-flex items-center px-2 py-1 rounded-md text-[11px] font-mono text-slate-400 bg-slate-50 border border-slate-200 cursor-not-allowed select-none"
+                                title="Night shift allowance is not applicable for Office Staff"
+                              >
+                                —
+                              </span>
+                            ) : (
+                              <div className="flex items-center gap-1.5 relative inline-block">
+                                <input
+                                  type="number"
+                                  min="0"
+                                  max="31"
+                                  step="1"
+                                  disabled={isPayrollLocked}
+                                  value={r.nightShiftsCount ?? ""}
+                                  onChange={(e) =>
+                                    handleCellChange(
+                                      r.employeeId,
+                                      "nightShiftsCount",
+                                      Number(e.target.value)
+                                    )
+                                  }
+                                  className={`w-16 text-xs font-semibold rounded-lg border px-2 py-1.5 font-mono text-center text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-blue-500 disabled:bg-slate-100 disabled:opacity-60 ${
+                                    r.overriddenFields?.includes("NightShiftsCount")
+                                      ? "border-purple-400 bg-purple-50/60 font-bold"
+                                      : "border-slate-300"
+                                  }`}
+                                />
+                                {r.overriddenFields?.includes("NightShiftsCount") && (
+                                  <span className="absolute -top-1 -right-1 h-2 w-2 rounded-full bg-purple-600 ring-2 ring-white" title="Manual override active" />
+                                )}
+                                {r.nightShiftsCount > 0 && (
+                                  <span className="text-[10px] text-slate-400 font-mono">
+                                    ({r.nightShiftsCount * r.defaultNightShiftMinutes}m)
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                          </td>
+
+                          <td className="py-2.5 px-4">
+                            <div className="flex flex-col gap-1 items-start">
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const summaryItem = attendanceData?.find((a) => a.employeeId === r.employeeId) || null
+                                    setSelectedBreakdownSummary(summaryItem)
+                                  }}
+                                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 shadow-2xs transition-colors cursor-pointer"
+                                  title="Click to view Rate-Aware Overtime Breakdown"
+                                >
+                                  <Clock className="w-3.5 h-3.5 text-blue-600" />
+                                  <span>{r.overtimeHours ?? Math.round((r.overtimeMinutes / 60) * 10) / 10}h</span>
+                                  <span className="text-[10px] text-blue-500 font-normal">
+                                    ▾
+                                  </span>
+                                </button>
+
+                                {!isPayrollLocked && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const summaryItem = attendanceData?.find((a) => a.employeeId === r.employeeId) || null
+                                      setSelectedAdjustSummary(summaryItem)
+                                    }}
+                                    className="p-1.5 rounded-lg text-amber-700 hover:text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-200 transition shadow-2xs cursor-pointer"
+                                    title="Add Audited Overtime Adjustment"
+                                  >
+                                    <Sliders className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                              </div>
+
+                              <div className="flex items-center gap-2">
+                                {r.finalPayableOvertimeAmount !== undefined && r.finalPayableOvertimeAmount > 0 && (
+                                  <span className="text-[10px] font-mono font-bold text-emerald-700">
+                                    Rs. {r.finalPayableOvertimeAmount.toLocaleString()}
+                                  </span>
+                                )}
+                                {r.approvedAdjustmentsOvertimeMinutes !== undefined && r.approvedAdjustmentsOvertimeMinutes !== 0 && (
+                                  <span
+                                    className={`text-[9px] font-mono font-medium px-1.5 py-0.2 rounded ${
+                                      r.approvedAdjustmentsOvertimeMinutes > 0
+                                        ? "bg-blue-50 text-blue-700 border border-blue-200"
+                                        : "bg-rose-50 text-rose-700 border border-rose-200"
+                                    }`}
+                                    title="Approved adjustments included"
+                                  >
+                                    {r.approvedAdjustmentsOvertimeMinutes > 0
+                                      ? `+${r.approvedAdjustmentsOvertimeMinutes}m`
+                                      : `${r.approvedAdjustmentsOvertimeMinutes}m`}
+                                  </span>
+                                )}
+                              </div>
                             </div>
                           </td>
 
@@ -823,9 +1320,47 @@ export default function AttendancePage() {
                               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">
                                 Edited
                               </span>
+                            ) : r.isManualOverride ? (
+                              <span
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-purple-800 border border-purple-200"
+                                title={`Manual Override Active: "${r.overrideReason || 'HR Adjustment'}"`}
+                              >
+                                <Sparkles className="w-3 h-3 text-purple-600" /> Overridden
+                              </span>
                             ) : (
                               <CheckCircle2 className="w-4 h-4 text-emerald-500 mx-auto" />
                             )}
+                          </td>
+
+                          <td className="py-2.5 px-4 text-center">
+                            <div className="flex items-center justify-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const item = attendanceData?.find((a) => a.employeeId === r.employeeId) || null
+                                  setSelectedAuditSummary(item)
+                                  setIsAuditModalOpen(true)
+                                }}
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition"
+                                title="View Attendance Change History"
+                              >
+                                <History className="w-3.5 h-3.5" />
+                              </button>
+                              {r.isManualOverride && !isPayrollLocked && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const item = attendanceData?.find((a) => a.employeeId === r.employeeId) || null
+                                    setSelectedRevertSummary(item)
+                                    setIsRevertModalOpen(true)
+                                  }}
+                                  className="p-1.5 rounded-lg text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 transition"
+                                  title="Revert to Biometric Values"
+                                >
+                                  <RotateCcw className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
                           </td>
                         </tr>
                       )
@@ -869,6 +1404,23 @@ export default function AttendancePage() {
                   className="rounded-lg border border-slate-200 px-2.5 py-1 text-slate-800 font-mono"
                 />
               </div>
+
+              {selectedEmployee ? (
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-200 text-blue-900 font-medium">
+                  <User className="w-3.5 h-3.5 text-blue-600" />
+                  <span>Viewing punches for: <strong>[{selectedEmployee.code}] {selectedEmployee.fullName}</strong></span>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedEmployeeId("")}
+                    className="text-blue-600 hover:text-blue-800 ml-1 cursor-pointer"
+                    title="Clear employee filter to view all punches"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </div>
+              ) : (
+                <span className="text-slate-400 font-medium italic">Showing punches for all employees</span>
+              )}
 
               <div className="flex items-center gap-2">
                 <span className="font-semibold text-slate-600">Filter Status:</span>
@@ -1332,12 +1884,34 @@ export default function AttendancePage() {
 
       {/* Tab 4: Duty Roster & Scheduling */}
       {activeTab === "duty-roster" && (
-        <ShiftRosterTab monthYear={monthYear} />
+        <ShiftRosterTab monthYear={monthYear} selectedEmployeeId={selectedEmployeeId} />
       )}
 
       {/* Tab 5: Shift Schedules & Policies */}
       {activeTab === "shifts" && (
         <ShiftSchedulesTab departments={departments} />
+      )}
+
+      {/* Tab 6: Attendance Rules & Policies */}
+      {activeTab === "rules" && (
+        <AttendanceRulesTab />
+      )}
+
+      {/* Tab 7: Overtime Approvals Queue */}
+      {activeTab === "overtime-approvals" && (
+        <OvertimeApprovalsTab
+          currentMonthYear={monthYear}
+          employees={masterEmployees}
+          selectedEmployeeId={selectedEmployeeId}
+        />
+      )}
+
+      {/* Tab 8: Overtime Policies */}
+      {activeTab === "overtime-policies" && (
+        <OvertimePoliciesTab
+          departments={departments}
+          employees={employees}
+        />
       )}
 
       {/* Biometric Upload Modal */}
@@ -1347,6 +1921,12 @@ export default function AttendancePage() {
         onSuccess={() => {
           refetch()
         }}
+      />
+
+      {/* Biometric Live Devices Manager Modal (ZKTeco K40 Real-Time) */}
+      <BiometricDevicesModal
+        isOpen={isDevicesModalOpen}
+        onClose={() => setIsDevicesModalOpen(false)}
       />
 
       {/* Exception Resolution Modal */}
@@ -1362,6 +1942,97 @@ export default function AttendancePage() {
         onClose={() => setIsBulkResolveModalOpen(false)}
         monthYear={monthYear}
       />
+
+      {/* Company Holiday Modal */}
+      <CompanyHolidayModal
+        isOpen={isHolidayModalOpen}
+        onClose={() => setIsHolidayModalOpen(false)}
+        monthYear={monthYear}
+      />
+
+      {/* Employee Attendance Calendar Slide-Over Drawer */}
+      <EmployeeAttendanceCalendarDrawer
+        isOpen={isCalendarDrawerOpen}
+        onClose={() => {
+          setIsCalendarDrawerOpen(false)
+          setSelectedCalendarEmployeeId(null)
+        }}
+        employee={activeCalendarEmployee}
+        monthYear={monthYear}
+        onViewDailyPunches={(empId) => {
+          setSelectedEmployeeId(empId)
+          setActiveTab("daily")
+          setIsCalendarDrawerOpen(false)
+        }}
+        onResolveException={(exc) => {
+          setSelectedException(exc)
+        }}
+      />
+
+      {/* Attendance Override Reason Modal */}
+      <AttendanceOverrideReasonModal
+        isOpen={isOverrideReasonModalOpen}
+        onClose={() => setIsOverrideReasonModalOpen(false)}
+        onConfirm={handleConfirmOverrideReason}
+        dirtyCount={dirtyCount}
+        isSubmitting={bulkMutation.isPending}
+      />
+
+      {/* Attendance Change Audit History Modal */}
+      <AttendanceAuditHistoryModal
+        isOpen={isAuditModalOpen}
+        onClose={() => setIsAuditModalOpen(false)}
+        summary={selectedAuditSummary}
+      />
+
+      {/* Attendance Force Recalculate Modal */}
+      <AttendanceForceRecalculateModal
+        isOpen={isForceRecalcModalOpen}
+        onClose={() => setIsForceRecalcModalOpen(false)}
+        onConfirm={handleConfirmForceRecalculate}
+        monthYear={monthYear}
+        isSubmitting={forceRecalcMutation.isPending}
+      />
+
+      {/* Attendance Revert to Biometric Modal */}
+      <AttendanceRevertBiometricModal
+        isOpen={isRevertModalOpen}
+        onClose={() => setIsRevertModalOpen(false)}
+        onConfirm={handleConfirmRevertBiometric}
+        summary={selectedRevertSummary}
+        isSubmitting={revertMutation.isPending}
+      />
+
+      {/* Rate-Aware Overtime Breakdown Drawer */}
+      <OvertimeRateBreakdownDrawer
+        isOpen={Boolean(selectedBreakdownSummary)}
+        onClose={() => setSelectedBreakdownSummary(null)}
+        employeeName={selectedBreakdownSummary?.employeeName || ""}
+        employeeCode={selectedBreakdownSummary?.employeeCode || ""}
+        monthYear={monthYear}
+        breakdownJson={selectedBreakdownSummary?.overtimeRateBreakdownJson}
+        overtimeMinutes={selectedBreakdownSummary?.overtimeMinutes || 0}
+        overtimeHours={selectedBreakdownSummary?.overtimeHours}
+        finalPayableAmount={selectedBreakdownSummary?.finalPayableOvertimeAmount}
+        onOpenAdjustModal={() => {
+          setSelectedAdjustSummary(selectedBreakdownSummary)
+          setSelectedBreakdownSummary(null)
+        }}
+      />
+
+      {/* Monthly Overtime Audited Adjustment Modal */}
+      {selectedAdjustSummary && (
+        <MonthlyOvertimeAdjustmentModal
+          isOpen={Boolean(selectedAdjustSummary)}
+          onClose={() => setSelectedAdjustSummary(null)}
+          employeeId={selectedAdjustSummary.employeeId}
+          employeeName={selectedAdjustSummary.employeeName}
+          employeeCode={selectedAdjustSummary.employeeCode}
+          monthYear={monthYear}
+          basicRate={selectedAdjustSummary.basicRate}
+          dailyShiftHours={selectedAdjustSummary.dailyShiftHours}
+        />
+      )}
     </div>
   )
 }
