@@ -33,6 +33,25 @@ public sealed class ShiftRosterAssignmentConfiguration : IEntityTypeConfiguratio
             .IsRequired()
             .HasDefaultValue(true);
 
+        builder.Property(x => x.GraceLateMinutes)
+            .IsRequired(false);
+
+        builder.Property(x => x.GraceMode)
+            .HasConversion<int>()
+            .IsRequired(false);
+
+        builder.Property(x => x.EarlyArrivalMarginMinutes)
+            .IsRequired(false);
+
+        builder.Property(x => x.LateArrivalMarginMinutes)
+            .IsRequired(false);
+
+        builder.Property(x => x.EarlyDepartureMarginMinutes)
+            .IsRequired(false);
+
+        builder.Property(x => x.MaxOvertimeMarginMinutes)
+            .IsRequired(false);
+
         builder.Property(x => x.Reason)
             .HasMaxLength(250);
 

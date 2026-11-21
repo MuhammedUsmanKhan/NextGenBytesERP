@@ -24,9 +24,61 @@ public sealed class AttendanceSummaryConfiguration : IEntityTypeConfiguration<At
             .HasPrecision(5, 2)
             .HasDefaultValue(0m);
 
+        builder.Property(x => x.WeeklyOffDays)
+            .HasDefaultValue(0);
+
+        builder.Property(x => x.HolidayDays)
+            .HasDefaultValue(0);
+
+        builder.Property(x => x.TotalPayableDays)
+            .HasPrecision(5, 2)
+            .HasDefaultValue(0m);
+
+        builder.Property(x => x.TotalCalendarDays)
+            .HasDefaultValue(0);
+
         builder.Property(x => x.OvertimeHours)
             .HasPrecision(5, 2)
             .HasDefaultValue(0m);
+
+        // Rate-Aware Overtime Extensions
+        builder.Property(x => x.OvertimeRateBreakdownJson)
+            .HasColumnType("nvarchar(max)")
+            .HasDefaultValue("[]");
+
+        builder.Property(x => x.ApprovedAdjustmentsOvertimeMinutes)
+            .HasDefaultValue(0);
+
+        builder.Property(x => x.ApprovedAdjustmentsOvertimeAmount)
+            .HasPrecision(18, 2)
+            .HasDefaultValue(0m);
+
+        builder.Property(x => x.FinalPayableOvertimeAmount)
+            .HasPrecision(18, 2)
+            .HasDefaultValue(0m);
+
+        // Override & Concurrency configuration
+        builder.Property(x => x.IsManualOverride)
+            .HasDefaultValue(false);
+
+        builder.Property(x => x.OverriddenFields)
+            .HasMaxLength(1000)
+            .HasDefaultValue("[]");
+
+        builder.Property(x => x.OverrideReason)
+            .HasMaxLength(1000);
+
+        builder.Property(x => x.OverriddenBy)
+            .HasMaxLength(256);
+
+        builder.Property(x => x.OriginalBiometricValues)
+            .HasColumnType("nvarchar(max)");
+
+        builder.Property(x => x.LatestBiometricValues)
+            .HasColumnType("nvarchar(max)");
+
+        builder.Property(x => x.RowVersion)
+            .IsRowVersion();
 
         builder.Property(x => x.CreatedAt)
             .HasDefaultValueSql("GETUTCDATE()");

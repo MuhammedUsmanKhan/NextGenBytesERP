@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react"
 import { X, User, Briefcase, CreditCard, ShieldCheck, Fingerprint, Clock, ChevronDown, ChevronUp, Sliders, Zap } from "lucide-react"
 import { useShifts } from "../hooks/useShifts"
+import { useNextEmployeeCode } from "../hooks/useEmployees"
 import {
   PayType,
   DisbursementType,
@@ -41,6 +42,7 @@ export default function EmployeeModal({
   const [status, setStatus] = useState<"Active" | "Inactive" | "Terminated">("Active")
 
   const { data: shifts = [] } = useShifts()
+  const { data: nextCode } = useNextEmployeeCode()
 
   // Contract state (for new employee)
   const [payType, setPayType] = useState<PayType>(PayType.Monthly)
@@ -119,6 +121,29 @@ export default function EmployeeModal({
     }
   }
 
+  const handleShiftScheduleChange = (selectedId: string) => {
+    setShiftDefinitionId(selectedId)
+    if (selectedId) {
+      const s = shifts.find((sh) => sh.id === selectedId)
+      if (s && s.shiftDurationMinutes > 0) {
+        setDailyShiftHours(Math.round((s.shiftDurationMinutes / 60) * 10) / 10)
+      }
+      if (s?.nightShiftStart && s?.nightShiftEnd) {
+        const [sh, sm] = s.nightShiftStart.split(":").map(Number)
+        const [eh, em] = s.nightShiftEnd.split(":").map(Number)
+        if (!isNaN(sh) && !isNaN(eh)) {
+          const startTotal = sh * 60 + (sm || 0)
+          const endTotal = eh * 60 + (em || 0)
+          const dur = endTotal <= startTotal ? 1440 - startTotal + endTotal : endTotal - startTotal
+          if (dur > 0) setNightShiftMinutes(dur)
+        }
+      }
+    } else {
+      if (category === "Office Staff") setDailyShiftHours(9)
+      else setDailyShiftHours(10)
+    }
+  }
+
   if (!isOpen) return null
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -139,7 +164,7 @@ export default function EmployeeModal({
       onSubmit(updateData)
     } else {
       const createData: CreateEmployeeRequest = {
-        code: code || undefined,
+        code: undefined, // Handled automatically by backend sequence engine (EMP-00001 format)
         fullName,
         cnic: cnic || undefined,
         phone: phone || undefined,
@@ -203,16 +228,21 @@ export default function EmployeeModal({
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Employee Code {!initialData && <span className="text-slate-400 font-normal">(optional auto)</span>}
-                </label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-medium text-slate-700">
+                    Employee Code
+                  </label>
+                  {!initialData && (
+                    <span className="text-[10px] bg-blue-50 text-blue-700 font-semibold px-2 py-0.5 rounded-full border border-blue-100">
+                      Auto-Generated
+                    </span>
+                  )}
+                </div>
                 <input
                   type="text"
-                  placeholder="e.g. EMP-001"
-                  value={code}
-                  disabled={Boolean(initialData)}
-                  onChange={(e) => setCode(e.target.value)}
-                  className="w-full text-sm rounded-lg border border-slate-200 px-3 py-2 text-slate-800 placeholder-slate-400 focus:outline-hidden focus:ring-2 focus:ring-blue-500 disabled:bg-slate-50 disabled:text-slate-500 font-mono"
+                  value={initialData ? code : (nextCode || "EMP-00001 (Auto)")}
+                  disabled
+                  className="w-full text-sm rounded-lg border border-slate-200 px-3 py-2 text-slate-600 bg-slate-50 font-mono cursor-not-allowed select-none"
                 />
               </div>
 
@@ -329,7 +359,7 @@ export default function EmployeeModal({
                 </label>
                 <select
                   value={shiftDefinitionId}
-                  onChange={(e) => setShiftDefinitionId(e.target.value)}
+                  onChange={(e) => handleShiftScheduleChange(e.target.value)}
                   className="w-full text-sm rounded-lg border border-slate-200 px-3 py-2 text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-blue-500"
                 >
                   <option value="">Default / Department Schedule</option>

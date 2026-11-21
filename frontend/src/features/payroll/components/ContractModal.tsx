@@ -1,5 +1,5 @@
-import { useState } from "react"
-import { X, History } from "lucide-react"
+import { useState, useMemo } from "react"
+import { X, History, Clock } from "lucide-react"
 import {
   PayType,
   DisbursementType,
@@ -9,6 +9,7 @@ import {
   type CreateContractRequest,
 } from "@/types/employee.types"
 import { useEmployeeContracts } from "../hooks/useEmployees"
+import { useShifts } from "../hooks/useShifts"
 
 interface Props {
   isOpen: boolean
@@ -29,10 +30,6 @@ export default function ContractModal({ isOpen, onClose, employee, onSubmit, isL
   const [attendanceAllowance, setAttendanceAllowance] = useState<number>(
     currentContract?.attendanceAllowance ?? 0
   )
-  const [dailyShiftHours, setDailyShiftHours] = useState<number>(currentContract?.dailyShiftHours ?? 10)
-  const [nightShiftMinutes, setNightShiftMinutes] = useState<number>(
-    currentContract?.nightShiftMinutes ?? 840
-  )
   const [absencePolicy, setAbsencePolicy] = useState<AbsencePolicy>(
     currentContract?.absencePolicy ?? AbsencePolicy.ThresholdGrace_DeductAllIfExceeded
   )
@@ -43,6 +40,44 @@ export default function ContractModal({ isOpen, onClose, employee, onSubmit, isL
   const [bankAccountNumber, setBankAccountNumber] = useState(currentContract?.bankAccountNumber ?? "")
 
   const { data: contractHistory } = useEmployeeContracts(employee?.id ?? null)
+  const { data: shifts = [] } = useShifts()
+
+  // 1. Resolve effective shift definition for this employee
+  const effectiveShift = useMemo(() => {
+    if (!employee) return null
+    if (employee.shiftDefinitionId) {
+      const match = shifts.find((s) => s.id === employee.shiftDefinitionId)
+      if (match) return match
+    }
+    if (employee.departmentId) {
+      const match = shifts.find((s) => s.departmentId === employee.departmentId && s.isActive)
+      if (match) return match
+    }
+    return shifts.find((s) => s.isActive) || null
+  }, [employee, shifts])
+
+  // 2. Auto-derive daily shift hours from effective shift or category fallback
+  const derivedDailyShiftHours = useMemo(() => {
+    if (effectiveShift && effectiveShift.shiftDurationMinutes > 0) {
+      return Math.round((effectiveShift.shiftDurationMinutes / 60) * 10) / 10
+    }
+    return employee?.category === "Office Staff" ? 9 : 10
+  }, [effectiveShift, employee?.category])
+
+  // 3. Auto-derive night shift duration in minutes
+  const derivedNightShiftMinutes = useMemo(() => {
+    if (effectiveShift?.nightShiftStart && effectiveShift?.nightShiftEnd) {
+      const [sh, sm] = effectiveShift.nightShiftStart.split(":").map(Number)
+      const [eh, em] = effectiveShift.nightShiftEnd.split(":").map(Number)
+      if (!isNaN(sh) && !isNaN(eh)) {
+        const startTotal = sh * 60 + (sm || 0)
+        const endTotal = eh * 60 + (em || 0)
+        const duration = endTotal <= startTotal ? 1440 - startTotal + endTotal : endTotal - startTotal
+        if (duration > 0) return duration
+      }
+    }
+    return currentContract?.nightShiftMinutes ?? 840
+  }, [effectiveShift, currentContract?.nightShiftMinutes])
 
   if (!isOpen || !employee) return null
 
@@ -54,8 +89,8 @@ export default function ContractModal({ isOpen, onClose, employee, onSubmit, isL
       basicRate,
       attendanceAllowance,
       monthlyDivisorDays: 30,
-      dailyShiftHours,
-      nightShiftMinutes,
+      dailyShiftHours: derivedDailyShiftHours,
+      nightShiftMinutes: derivedNightShiftMinutes,
       absencePolicy,
       graceAbsentDays: 1,
       overtimeEligible: true,
@@ -143,29 +178,35 @@ export default function ContractModal({ isOpen, onClose, employee, onSubmit, isL
               />
             </div>
 
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Shift Hours / Day</label>
-              <input
-                type="number"
-                min="1"
-                max="24"
-                step="0.5"
-                value={dailyShiftHours}
-                onChange={(e) => setDailyShiftHours(Number(e.target.value))}
-                className="w-full text-sm rounded-lg border border-slate-200 px-3 py-2 text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-blue-500 font-mono"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Night Shift Duration</label>
-              <select
-                value={nightShiftMinutes}
-                onChange={(e) => setNightShiftMinutes(Number(e.target.value))}
-                className="w-full text-sm rounded-lg border border-slate-200 px-3 py-2 text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-blue-500"
-              >
-                <option value={840}>14 Hours (840 mins - Standard)</option>
-                <option value={720}>12 Hours (720 mins - Special Labor)</option>
-              </select>
+            {/* Auto-derived Shift Schedule Information Card */}
+            <div className="sm:col-span-2 bg-slate-50 border border-slate-200/80 rounded-xl p-3.5 flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                  <Clock className="w-4 h-4" />
+                </div>
+                <div>
+                  <div className="text-xs font-semibold text-slate-800 flex items-center gap-1.5">
+                    <span>Assigned Shift:</span>
+                    <span className="text-blue-600 font-bold">
+                      {effectiveShift?.name ?? employee.shiftName ?? "Standard Schedule"}
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-slate-500 mt-0.5">
+                    Schedule: <span className="font-semibold text-slate-700">{derivedDailyShiftHours}h Day Shift</span>
+                    {employee.category !== "Office Staff" && (
+                      <>
+                        {" "}•{" "}
+                        <span className="font-semibold text-slate-700">
+                          {Math.round(derivedNightShiftMinutes / 60)}h Night Window
+                        </span>
+                      </>
+                    )}
+                  </div>
+                </div>
+              </div>
+              <span className="text-[10px] bg-blue-100 text-blue-700 px-2.5 py-1 rounded-full font-semibold tracking-wide uppercase">
+                Auto-Linked
+              </span>
             </div>
 
             <div className="sm:col-span-2">
@@ -211,7 +252,7 @@ export default function ContractModal({ isOpen, onClose, employee, onSubmit, isL
               />
             </div>
 
-            <div>
+            <div className="sm:col-span-2">
               <label className="block text-xs font-medium text-slate-700 mb-1">Bank Account / IBAN</label>
               <input
                 type="text"
@@ -264,7 +305,7 @@ export default function ContractModal({ isOpen, onClose, employee, onSubmit, isL
               type="button"
               onClick={onClose}
               disabled={isLoading}
-              className="px-4 py-2 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors"
+              className="px-4 py-2 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
             >
               Cancel
             </button>
@@ -281,4 +322,3 @@ export default function ContractModal({ isOpen, onClose, employee, onSubmit, isL
     </div>
   )
 }
-

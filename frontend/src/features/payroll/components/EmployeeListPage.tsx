@@ -291,11 +291,9 @@ export default function EmployeeListPage() {
                       <td className="py-3 px-4">
                         {contract ? (
                           <div className="space-y-1">
-                            <div className="flex items-center gap-1.5 text-slate-600">
-                              <Clock className="w-3 h-3 text-slate-400" />
-                              <span>{contract.dailyShiftHours}h Shift</span>
-                              <span className="text-slate-300">|</span>
-                              <span>{contract.nightShiftMinutes}m Night</span>
+                            <div className="flex items-center gap-1.5 text-slate-700 font-medium">
+                              <Clock className="w-3.5 h-3.5 text-slate-400" />
+                              <span>{emp.shiftName || `${contract.dailyShiftHours}h Day Shift`}</span>
                             </div>
                             {getAbsencePolicyBadge(contract.absencePolicy)}
                           </div>

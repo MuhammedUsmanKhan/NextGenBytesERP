@@ -14,6 +14,10 @@ export interface AttendanceSummaryDto {
   monthYear: string
   daysPresent: number
   absentDays: number
+  weeklyOffDays?: number
+  holidayDays?: number
+  totalPayableDays?: number
+  totalCalendarDays?: number
   lateMinutes: number
   overtimeHours: number
   overtimeMinutes: number
@@ -21,6 +25,24 @@ export interface AttendanceSummaryDto {
   nightShiftMinutes: number
   pendingExceptionsCount: number
   pendingOvertimeMinutes: number
+
+  // Rate-Aware Overtime Breakdown & Adjustments
+  overtimeRateBreakdownJson?: string | null
+  approvedAdjustmentsOvertimeMinutes?: number
+  approvedAdjustmentsOvertimeAmount?: number
+  finalPayableOvertimeAmount?: number
+
+  // Manual Overrides & Biometric Tracking
+  isManualOverride: boolean
+  overriddenFields: string[]
+  overrideReason?: string | null
+  overriddenBy?: string | null
+  overriddenAt?: string | null
+  originalBiometricValues?: string | null
+  latestBiometricValues?: string | null
+  lastBiometricSyncAt?: string | null
+  rowVersion?: string | null
+
   updatedAt: string | null
 }
 
@@ -33,6 +55,9 @@ export interface UpsertAttendanceItem {
   overtimeHours: number
   nightShiftsCount: number
   nightShiftMinutes?: number
+  rowVersion?: string | null
+  overrideReason?: string | null
+  overriddenFields?: string[]
 }
 
 export interface UpsertAttendanceRequest {
@@ -43,6 +68,38 @@ export interface UpsertAttendanceRequest {
 export interface BulkUpsertAttendanceRequest {
   monthYear: string
   items: UpsertAttendanceItem[]
+  overrideReason?: string | null
+}
+
+export interface RevertBiometricRequest {
+  fields: string[]
+  rowVersion?: string | null
+}
+
+export interface ForceRecalculateRequest {
+  monthYear: string
+  confirmationText: string
+  reason: string
+}
+
+export interface ManualDailyAttendanceRequest {
+  employeeId: string
+  date: string // "YYYY-MM-DD"
+  firstPunchIn?: string | null // "HH:mm"
+  lastPunchOut?: string | null // "HH:mm"
+  resolutionNotes?: string | null
+}
+
+export interface AttendanceSummaryAuditDto {
+  id: string
+  summaryId: string
+  action: string // "OVERRIDE", "REVERT", "FORCE_RECALCULATE"
+  field: string
+  oldValue: string | null
+  newValue: string | null
+  userId: string
+  reason: string | null
+  timestamp: string
 }
 
 export interface AttendanceFilterParams {
@@ -51,4 +108,3 @@ export interface AttendanceFilterParams {
   departmentId?: string
   search?: string
 }
-

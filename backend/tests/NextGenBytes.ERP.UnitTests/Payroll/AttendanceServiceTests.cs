@@ -18,6 +18,7 @@ public sealed class AttendanceServiceTests
     {
         var options = new DbContextOptionsBuilder<AppDbContext>()
             .UseInMemoryDatabase(databaseName: Guid.NewGuid().ToString())
+            .ConfigureWarnings(w => w.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.InMemoryEventId.TransactionIgnoredWarning))
             .Options;
 
         _context = new AppDbContext(options);
@@ -128,5 +129,244 @@ public sealed class AttendanceServiceTests
         var records = await _context.AttendanceSummaries.Where(x => x.MonthYear == "2026-01").ToListAsync();
         records.Should().HaveCount(2);
     }
-}
 
+    [Fact]
+    public async Task CreateHolidayAsync_SavesHoliday_AndReturnsDto()
+    {
+        var req = new CreateCompanyCalendarHolidayRequest
+        {
+            Date = new DateOnly(2026, 8, 14),
+            Title = "Independence Day",
+            IsRecurringYearly = true
+        };
+
+        var result = await _sut.CreateHolidayAsync(req, "hr-admin");
+
+        result.Success.Should().BeTrue();
+        result.Data.Should().NotBeNull();
+        result.Data!.Title.Should().Be("Independence Day");
+        result.Data.Date.Should().Be(new DateOnly(2026, 8, 14));
+        result.Data.IsRecurringYearly.Should().BeTrue();
+
+        var inDb = await _context.CompanyCalendarHolidays.FirstOrDefaultAsync(h => h.Title == "Independence Day");
+        inDb.Should().NotBeNull();
+        inDb!.Date.Should().Be(new DateOnly(2026, 8, 14));
+        inDb.CreatedBy.Should().Be("hr-admin");
+    }
+
+    [Fact]
+    public async Task GetHolidaysAsync_FiltersByMonthYear_AndMatchesRecurringYearly()
+    {
+        // 1. One-off holiday in Aug 2026
+        _context.CompanyCalendarHolidays.Add(new CompanyCalendarHoliday
+        {
+            Id = Guid.NewGuid(),
+            Title = "Special Day Aug 2026",
+            Date = new DateOnly(2026, 8, 20),
+            IsRecurringYearly = false
+        });
+
+        // 2. Yearly recurring holiday defined in 2024
+        _context.CompanyCalendarHolidays.Add(new CompanyCalendarHoliday
+        {
+            Id = Guid.NewGuid(),
+            Title = "Independence Day (Recurring)",
+            Date = new DateOnly(2024, 8, 14),
+            IsRecurringYearly = true
+        });
+
+        // 3. Holiday in September 2026 (should NOT match Aug 2026)
+        _context.CompanyCalendarHolidays.Add(new CompanyCalendarHoliday
+        {
+            Id = Guid.NewGuid(),
+            Title = "Defence Day",
+            Date = new DateOnly(2026, 9, 6),
+            IsRecurringYearly = false
+        });
+
+        await _context.SaveChangesAsync();
+
+        var result = await _sut.GetHolidaysAsync("2026-08");
+
+        result.Success.Should().BeTrue();
+        result.Data.Should().HaveCount(2);
+        result.Data!.Select(h => h.Title).Should().Contain("Special Day Aug 2026");
+        result.Data!.Select(h => h.Title).Should().Contain("Independence Day (Recurring)");
+        result.Data!.Select(h => h.Title).Should().NotContain("Defence Day");
+    }
+
+    [Fact]
+    public async Task DeleteHolidayAsync_RemovesHoliday_WhenExists()
+    {
+        var holiday = new CompanyCalendarHoliday
+        {
+            Id = Guid.NewGuid(),
+            Title = "To Be Deleted",
+            Date = new DateOnly(2026, 5, 1)
+        };
+        _context.CompanyCalendarHolidays.Add(holiday);
+        await _context.SaveChangesAsync();
+
+        var result = await _sut.DeleteHolidayAsync(holiday.Id, "admin");
+
+        result.Success.Should().BeTrue();
+        result.Data.Should().BeTrue();
+
+        var inDb = await _context.CompanyCalendarHolidays.FindAsync(holiday.Id);
+        inDb.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task DeleteHolidayAsync_ReturnsFail_WhenNotFound()
+    {
+        var result = await _sut.DeleteHolidayAsync(Guid.NewGuid(), "admin");
+
+        result.Success.Should().BeFalse();
+        result.Message.Should().Contain("not found");
+    }
+
+    [Fact]
+    public async Task ReconcileCalendarAsync_PopulatesWorkingDays_SkippingSundaysAndHolidays()
+    {
+        var emp = new Employee
+        {
+            Id = Guid.NewGuid(),
+            Code = "EMP-REC",
+            FullName = "Reconcile Employee",
+            Category = "Salaries Labor",
+            Status = "Active"
+        };
+        _context.Employees.Add(emp);
+
+        // Summary has 20 days present
+        var summary = new AttendanceSummary
+        {
+            Id = Guid.NewGuid(),
+            EmployeeId = emp.Id,
+            MonthYear = "2026-11",
+            DaysPresent = 20,
+            AbsentDays = 10,
+            IsManualOverride = true
+        };
+        _context.AttendanceSummaries.Add(summary);
+
+        // Add a gazetted holiday on Nov 9, 2026
+        _context.CompanyCalendarHolidays.Add(new CompanyCalendarHoliday
+        {
+            Id = Guid.NewGuid(),
+            Title = "Iqbal Day",
+            Date = new DateOnly(2026, 11, 9)
+        });
+
+        await _context.SaveChangesAsync();
+
+        var request = new ReconcileCalendarRequest
+        {
+            EmployeeId = emp.Id,
+            MonthYear = "2026-11",
+            Notes = "Test reconcile"
+        };
+
+        var result = await _sut.ReconcileCalendarAsync(request, "admin");
+
+        result.Success.Should().BeTrue();
+        result.Data.Should().NotBeNull();
+        result.Data!.PopulatedDaysCount.Should().Be(20);
+
+        // Check that 20 daily records were created
+        var dailies = await _context.DailyAttendances
+            .Where(d => d.EmployeeId == emp.Id && d.Date >= new DateOnly(2026, 11, 1) && d.Date <= new DateOnly(2026, 11, 30))
+            .ToListAsync();
+
+        dailies.Should().HaveCount(20);
+        dailies.All(d => !d.IsAbsent).Should().BeTrue();
+        dailies.All(d => d.Source == "MANUAL").Should().BeTrue();
+
+        // Ensure Sunday (Nov 1, 8, 15, 22, 29) was NOT populated
+        dailies.Any(d => d.Date.DayOfWeek == DayOfWeek.Sunday).Should().BeFalse();
+
+        // Ensure Nov 9 holiday was NOT populated
+        dailies.Any(d => d.Date == new DateOnly(2026, 11, 9)).Should().BeFalse();
+
+        // Audit log created
+        var audit = await _context.AttendanceSummaryAudits
+            .FirstOrDefaultAsync(a => a.SummaryId == summary.Id && a.Action == "CALENDAR_RECONCILED");
+        audit.Should().NotBeNull();
+        audit!.Reason.Should().Be("Test reconcile");
+    }
+
+    [Fact]
+    public async Task ReconcileCalendarAsync_PreservesGenuineBiometricPunches()
+    {
+        var emp = new Employee
+        {
+            Id = Guid.NewGuid(),
+            Code = "EMP-BIO",
+            FullName = "Biometric Employee",
+            Category = "Salaries Labor",
+            Status = "Active"
+        };
+        _context.Employees.Add(emp);
+
+        var summary = new AttendanceSummary
+        {
+            Id = Guid.NewGuid(),
+            EmployeeId = emp.Id,
+            MonthYear = "2026-11",
+            DaysPresent = 5,
+            AbsentDays = 25,
+            IsManualOverride = true
+        };
+        _context.AttendanceSummaries.Add(summary);
+
+        // Add 2 genuine biometric punches (Nov 2, Nov 3)
+        var bio1 = new DailyAttendance
+        {
+            Id = Guid.NewGuid(),
+            EmployeeId = emp.Id,
+            Date = new DateOnly(2026, 11, 2),
+            FirstPunchIn = new TimeOnly(8, 5),
+            LastPunchOut = new TimeOnly(18, 12),
+            TotalPunches = 2,
+            WorkedMinutes = 607,
+            IsAbsent = false,
+            Source = "BIOMETRIC",
+            CreatedAt = DateTime.UtcNow,
+            CreatedBy = "system"
+        };
+        var bio2 = new DailyAttendance
+        {
+            Id = Guid.NewGuid(),
+            EmployeeId = emp.Id,
+            Date = new DateOnly(2026, 11, 3),
+            FirstPunchIn = new TimeOnly(8, 2),
+            LastPunchOut = new TimeOnly(18, 1),
+            TotalPunches = 2,
+            WorkedMinutes = 599,
+            IsAbsent = false,
+            Source = "BIOMETRIC",
+            CreatedAt = DateTime.UtcNow,
+            CreatedBy = "system"
+        };
+        _context.DailyAttendances.AddRange(bio1, bio2);
+        await _context.SaveChangesAsync();
+
+        var request = new ReconcileCalendarRequest
+        {
+            EmployeeId = emp.Id,
+            MonthYear = "2026-11"
+        };
+
+        var result = await _sut.ReconcileCalendarAsync(request, "admin");
+
+        result.Success.Should().BeTrue();
+        // Since 2 were already present, should populate only 3 more (total 5)
+        result.Data!.PopulatedDaysCount.Should().Be(3);
+
+        // Verify the 2 biometric punches remain intact
+        var bio1After = await _context.DailyAttendances.FindAsync(bio1.Id);
+        bio1After!.Source.Should().Be("BIOMETRIC");
+        bio1After.FirstPunchIn.Should().Be(new TimeOnly(8, 5));
+        bio1After.LastPunchOut.Should().Be(new TimeOnly(18, 12));
+    }
+}

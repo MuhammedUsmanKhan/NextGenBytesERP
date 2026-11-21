@@ -13,9 +13,10 @@ import AssignRosterModal from "./AssignRosterModal"
 interface Props {
   monthYear: string
   selectedDepartmentId?: string
+  selectedEmployeeId?: string
 }
 
-export default function ShiftRosterTab({ monthYear, selectedDepartmentId }: Props) {
+export default function ShiftRosterTab({ monthYear, selectedDepartmentId, selectedEmployeeId }: Props) {
   const [isAssignModalOpen, setIsAssignModalOpen] = useState(false)
   const [selectedCellDate, setSelectedCellDate] = useState<string | undefined>()
 
@@ -56,11 +57,17 @@ export default function ShiftRosterTab({ monthYear, selectedDepartmentId }: Prop
     return map
   }, [assignments])
 
-  // Filter employees matching selected department if provided
+  // Filter employees matching selected department or selected employee
   const visibleEmployees = useMemo(() => {
-    if (!selectedDepartmentId) return employees
-    return employees.filter((e) => e.departmentId === selectedDepartmentId)
-  }, [employees, selectedDepartmentId])
+    let list = employees
+    if (selectedDepartmentId) {
+      list = list.filter((e) => e.departmentId === selectedDepartmentId)
+    }
+    if (selectedEmployeeId) {
+      list = list.filter((e) => e.id === selectedEmployeeId)
+    }
+    return list
+  }, [employees, selectedDepartmentId, selectedEmployeeId])
 
   const handleDelete = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation()
