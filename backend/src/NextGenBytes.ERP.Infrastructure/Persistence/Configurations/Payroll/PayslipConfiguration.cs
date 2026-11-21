@@ -29,6 +29,9 @@ public sealed class PayslipConfiguration : IEntityTypeConfiguration<Payslip>
         builder.Property(x => x.LateDeduction).HasPrecision(18, 2);
         builder.Property(x => x.NightShiftAmount).HasPrecision(18, 2);
         builder.Property(x => x.OvertimeAmount).HasPrecision(18, 2);
+        builder.Property(x => x.OvertimeBreakdownSnapshot)
+            .HasColumnType("nvarchar(max)")
+            .HasDefaultValue("[]");
         builder.Property(x => x.TotalDeductions).HasPrecision(18, 2);
         builder.Property(x => x.DueGrossSalary).HasPrecision(18, 2);
         builder.Property(x => x.DueGrossSalaryRounded).HasPrecision(18, 2);
@@ -40,6 +43,9 @@ public sealed class PayslipConfiguration : IEntityTypeConfiguration<Payslip>
         // Attendance quantities
         builder.Property(x => x.DaysPresent).HasPrecision(5, 2);
         builder.Property(x => x.AbsentDays).HasPrecision(5, 2);
+        builder.Property(x => x.WeeklyOffDays).HasDefaultValue(0);
+        builder.Property(x => x.HolidayDays).HasDefaultValue(0);
+        builder.Property(x => x.TotalPayableDays).HasPrecision(5, 2).HasDefaultValue(0m);
 
         builder.Property(x => x.CreatedAt)
             .HasDefaultValueSql("GETUTCDATE()");

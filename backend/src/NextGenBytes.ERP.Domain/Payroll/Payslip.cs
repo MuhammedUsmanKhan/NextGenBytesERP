@@ -11,12 +11,12 @@ public sealed class Payslip
     public Guid EmployeeId { get; set; }
     public Employee Employee { get; set; } = null!;
 
+    // Snapshots of employee profile at generation time
     public string EmployeeNameSnapshot { get; set; } = string.Empty;
     public string DepartmentSnapshot { get; set; } = string.Empty;
-    public PayType PayTypeSnapshot { get; set; } = PayType.Monthly;
-    public DisbursementType DisbursementType { get; set; } = DisbursementType.Cash;
+    public PayType PayTypeSnapshot { get; set; }
+    public DisbursementType DisbursementType { get; set; }
 
-    // Snapshot contract rates & earnings
     public decimal BasicRate { get; set; }
     public decimal AttendanceAllowance { get; set; }
     public decimal OtherAllowances { get; set; }
@@ -25,6 +25,9 @@ public sealed class Payslip
     // Attendance inputs & calculated components
     public decimal DaysPresent { get; set; }
     public decimal AbsentDays { get; set; }
+    public int WeeklyOffDays { get; set; }
+    public int HolidayDays { get; set; }
+    public decimal TotalPayableDays { get; set; }
     public decimal AbsentDeduction { get; set; }
     public int LateMinutes { get; set; }
     public decimal LateDeduction { get; set; }
@@ -33,6 +36,7 @@ public sealed class Payslip
     public decimal NightShiftAmount { get; set; }
     public int OvertimeMinutes { get; set; }
     public decimal OvertimeAmount { get; set; }
+    public string OvertimeBreakdownSnapshot { get; set; } = "[]";
 
     // Net calculations
     public decimal TotalDeductions { get; set; }
@@ -50,4 +54,3 @@ public sealed class Payslip
     public DateTime? UpdatedAt { get; set; }
     public string? UpdatedBy { get; set; }
 }
-

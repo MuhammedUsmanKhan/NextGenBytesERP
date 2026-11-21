@@ -75,6 +75,12 @@ export default function PayrollRunsPage() {
         await approveMutation.mutateAsync({ id, allowOverride: false });
       } catch (err: any) {
         const msg = err.response?.data?.message || err.message || "";
+        if (msg.toLowerCase().includes("pending overtime")) {
+          alert(
+            `Approval Blocked:\n\n${msg}\n\nPlease review and approve or reject all pending overtime requests in Attendance & Overtime before locking payroll.`
+          );
+          return;
+        }
         if (msg.includes("unresolved attendance exception") || msg.includes("supervisor override")) {
           if (
             window.confirm(

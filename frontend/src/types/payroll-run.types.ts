@@ -39,6 +39,9 @@ export interface PayslipDto {
   // Attendance inputs & additions/deductions
   daysPresent: number;
   absentDays: number;
+  weeklyOffDays?: number;
+  holidayDays?: number;
+  totalPayableDays?: number;
   absentDeduction: number;
   lateMinutes: number;
   lateDeduction: number;
@@ -47,6 +50,7 @@ export interface PayslipDto {
   nightShiftAmount: number;
   overtimeMinutes: number;
   overtimeAmount: number;
+  overtimeBreakdownSnapshot?: string;
 
   // Intermediates
   totalDeductions: number;
@@ -87,6 +91,9 @@ export interface PayrollRunDetailDto {
   run: PayrollRunDto;
   payslips: PayslipDto[];
   totalDenominations: PayslipDenominationDto;
+  hasPendingOvertimeWarnings?: boolean;
+  pendingOvertimeEmployeesCount?: number;
+  pendingOvertimeWarningMessage?: string;
 }
 
 export interface CreatePayrollRunRequest {

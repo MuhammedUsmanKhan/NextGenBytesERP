@@ -38,6 +38,9 @@ public sealed class PayslipResponse
     // Attendance inputs & additions/deductions
     public decimal DaysPresent { get; init; }
     public decimal AbsentDays { get; init; }
+    public int WeeklyOffDays { get; init; }
+    public int HolidayDays { get; init; }
+    public decimal TotalPayableDays { get; init; }
     public decimal AbsentDeduction { get; init; }
     public int LateMinutes { get; init; }
     public decimal LateDeduction { get; init; }
@@ -46,6 +49,7 @@ public sealed class PayslipResponse
     public decimal NightShiftAmount { get; init; }
     public int OvertimeMinutes { get; init; }
     public decimal OvertimeAmount { get; init; }
+    public string? OvertimeBreakdownSnapshot { get; init; }
 
     // Intermediates
     public decimal TotalDeductions { get; init; }
@@ -88,6 +92,9 @@ public sealed class PayrollRunDetailResponse
     public PayrollRunResponse Run { get; init; } = null!;
     public List<PayslipResponse> Payslips { get; init; } = [];
     public PayslipDenominationResponse TotalDenominations { get; init; } = new();
+    public bool HasPendingOvertimeWarnings { get; init; }
+    public int PendingOvertimeEmployeesCount { get; init; }
+    public string? PendingOvertimeWarningMessage { get; init; }
 }
 
 public sealed class CreatePayrollRunRequest

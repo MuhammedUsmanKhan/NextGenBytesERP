@@ -39,10 +39,27 @@ public sealed class PayrollCalculationEngine : IPayrollCalculationEngine
         // Attendance inputs
         var daysPresent = attendance?.DaysPresent ?? 0m;
         var absentDays = attendance?.AbsentDays ?? 0m;
+        var weeklyOffDays = attendance?.WeeklyOffDays ?? 0;
+        var holidayDays = attendance?.HolidayDays ?? 0;
+        var totalPayableDays = attendance?.TotalPayableDays ?? 0m;
+        if (totalPayableDays == 0m)
+        {
+            totalPayableDays = contract.PayType == PayType.DailyWage
+                ? daysPresent
+                : Math.Max(0m, (attendance?.TotalCalendarDays > 0 ? attendance.TotalCalendarDays : 30) - absentDays);
+        }
+
         var lateMinutes = attendance?.LateMinutes ?? 0;
         var nightShiftsCount = attendance?.NightShiftsCount ?? 0;
         var nightShiftMinutes = attendance?.NightShiftMinutes ?? 0;
-        if (nightShiftMinutes == 0 && nightShiftsCount > 0)
+
+        // Office Staff are salaried administrative/management staff exempt from factory night shift allowances
+        if (string.Equals(employee.Category, "Office Staff", StringComparison.OrdinalIgnoreCase))
+        {
+            nightShiftsCount = 0;
+            nightShiftMinutes = 0;
+        }
+        else if (nightShiftMinutes == 0 && nightShiftsCount > 0)
         {
             nightShiftMinutes = nightShiftsCount * contract.NightShiftMinutes;
         }
@@ -50,6 +67,9 @@ public sealed class PayrollCalculationEngine : IPayrollCalculationEngine
 
         payslip.DaysPresent = daysPresent;
         payslip.AbsentDays = absentDays;
+        payslip.WeeklyOffDays = weeklyOffDays;
+        payslip.HolidayDays = holidayDays;
+        payslip.TotalPayableDays = totalPayableDays;
         payslip.LateMinutes = lateMinutes;
         payslip.NightShiftsCount = nightShiftsCount;
         payslip.NightShiftMinutes = nightShiftMinutes;
@@ -98,7 +118,17 @@ public sealed class PayrollCalculationEngine : IPayrollCalculationEngine
         var otRatePerMinute = minuteRate * otMultiplier;
 
         payslip.NightShiftAmount = nightShiftMinutes > 0 ? nightShiftMinutes * otRatePerMinute : 0m;
-        payslip.OvertimeAmount = overtimeMinutes > 0 ? overtimeMinutes * otRatePerMinute : 0m;
+
+        if (attendance != null && attendance.FinalPayableOvertimeAmount > 0)
+        {
+            payslip.OvertimeAmount = attendance.FinalPayableOvertimeAmount;
+            payslip.OvertimeBreakdownSnapshot = attendance.OvertimeRateBreakdownJson;
+        }
+        else
+        {
+            payslip.OvertimeAmount = overtimeMinutes > 0 ? overtimeMinutes * otRatePerMinute : 0m;
+            payslip.OvertimeBreakdownSnapshot = attendance?.OvertimeRateBreakdownJson;
+        }
 
         // 6. Due Gross Salary
         payslip.DueGrossSalary = payslip.GrossSalary + payslip.NightShiftAmount + payslip.OvertimeAmount - payslip.TotalDeductions;

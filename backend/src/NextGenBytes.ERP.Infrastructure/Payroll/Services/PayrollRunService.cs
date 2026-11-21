@@ -176,8 +176,12 @@ public sealed class PayrollRunService : IPayrollRunService
 
         await _context.SaveChangesAsync();
 
+        var pendingOtCount = await _context.AttendanceSummaries
+            .Where(s => s.MonthYear == request.MonthYear && empIds.Contains(s.EmployeeId) && s.PendingOvertimeMinutes > 0)
+            .CountAsync();
+
         return ApiResponse<PayrollRunDetailResponse>.Ok(
-            BuildDetailResponse(run),
+            BuildDetailResponse(run, pendingOtCount),
             "Payroll calculated successfully.");
     }
 
@@ -213,6 +217,24 @@ public sealed class PayrollRunService : IPayrollRunService
             {
                 var overrideNote = $"[Supervisor Override: Approved with {unresolvedExceptions} unresolved attendance exception(s) by {userId}]";
                 run.Notes = string.IsNullOrWhiteSpace(run.Notes) ? overrideNote : $"{run.Notes}\n{overrideNote}";
+            }
+
+            // Overtime Hard Safety Gate: Check for unresolved pending overtime
+            var pendingOvertimeCount = await _context.AttendanceSummaries
+                .Where(s => s.MonthYear == run.MonthYear && s.PendingOvertimeMinutes > 0)
+                .CountAsync();
+
+            if (pendingOvertimeCount > 0 && !allowOverride)
+            {
+                return ApiResponse<PayrollRunResponse>.Fail(
+                    $"Cannot approve payroll run. There are {pendingOvertimeCount} employee(s) with unresolved pending overtime in period '{run.MonthYear}'. " +
+                    "Please approve or reject all pending overtime in the Overtime Approval Queue before finalizing payroll, or request an authorized supervisor override.");
+            }
+
+            if (pendingOvertimeCount > 0 && allowOverride)
+            {
+                var otNote = $"[Supervisor Override: Approved with {pendingOvertimeCount} pending overtime request(s) by {userId}]";
+                run.Notes = string.IsNullOrWhiteSpace(run.Notes) ? otNote : $"{run.Notes}\n{otNote}";
             }
         }
 
@@ -282,7 +304,7 @@ public sealed class PayrollRunService : IPayrollRunService
         return ApiResponse<bool>.Ok(true, "Draft payroll run deleted successfully.");
     }
 
-    private static PayrollRunDetailResponse BuildDetailResponse(PayrollRun run)
+    private static PayrollRunDetailResponse BuildDetailResponse(PayrollRun run, int pendingOtCount = 0)
     {
         var payslips = run.Payslips.Select(p => p.ToResponse()).OrderBy(p => p.EmployeeCode).ToList();
 
@@ -325,7 +347,12 @@ public sealed class PayrollRunService : IPayrollRunService
         {
             Run = run.ToResponse(),
             Payslips = payslips,
-            TotalDenominations = totalDenom
+            TotalDenominations = totalDenom,
+            HasPendingOvertimeWarnings = pendingOtCount > 0,
+            PendingOvertimeEmployeesCount = pendingOtCount,
+            PendingOvertimeWarningMessage = pendingOtCount > 0
+                ? $"Warning: {pendingOtCount} employee(s) have unresolved pending overtime in period {run.MonthYear}. Approving payroll will require these to be resolved first or an authorized override."
+                : null
         };
     }
 }

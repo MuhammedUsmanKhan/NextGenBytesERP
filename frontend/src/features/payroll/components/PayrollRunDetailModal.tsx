@@ -7,9 +7,11 @@ import {
   ChevronDown,
   ChevronRight,
   AlertCircle,
+  AlertTriangle,
 } from "lucide-react";
 import type { PayrollRunDetailDto, PayslipDto } from "@/types/payroll-run.types";
 import { PayrollRunStatus } from "@/types/payroll-run.types";
+import { PayType } from "@/types/employee.types";
 
 interface Props {
   detail: PayrollRunDetailDto;
@@ -108,6 +110,34 @@ export const PayrollRunDetailModal: React.FC<Props> = ({
 
           {/* Content Body */}
           <div className="flex-1 overflow-y-auto p-6 space-y-6">
+            {/* Pending Overtime Warning Banner */}
+            {detail.hasPendingOvertimeWarnings && (
+              <div className="p-4 rounded-2xl border border-amber-300 bg-amber-50/90 text-amber-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+                <div className="flex items-start gap-3">
+                  <div className="p-2 rounded-xl bg-amber-200/80 text-amber-800 shrink-0">
+                    <AlertTriangle className="h-5 w-5 text-amber-700" />
+                  </div>
+                  <div>
+                    <h4 className="text-sm font-bold text-amber-950 flex items-center gap-2">
+                      <span>Pending Overtime Requests Detected</span>
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-200 text-amber-900 border border-amber-300">
+                        {detail.pendingOvertimeEmployeesCount || 1} Employee(s)
+                      </span>
+                    </h4>
+                    <p className="text-xs text-amber-900/80 mt-0.5">
+                      {detail.pendingOvertimeWarningMessage ||
+                        "Unapproved overtime requests exist for this period. Current figures are tentative until all overtime requests are approved or rejected."}
+                    </p>
+                  </div>
+                </div>
+                <div className="shrink-0 flex items-center gap-2">
+                  <span className="text-[11px] font-semibold text-amber-800 bg-amber-100/80 px-2.5 py-1 rounded-lg border border-amber-300">
+                    Cannot approve until resolved
+                  </span>
+                </div>
+              </div>
+            )}
+
             {/* Summary Metric Cards */}
             <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
               <div className="p-3.5 rounded-xl border border-slate-200/80 bg-white shadow-xs">
@@ -248,6 +278,13 @@ export const PayrollRunDetailModal: React.FC<Props> = ({
                     ) : (
                       filteredSlips.map((slip: PayslipDto) => {
                         const isExpanded = expandedSlipId === slip.id;
+                        const sundayDays = slip.weeklyOffDays ?? 4;
+                        const dailyRate = slip.basicRate > 0 ? slip.basicRate / 30 : slip.grossSalary / 30;
+                        const sundayWage = slip.payType === PayType.DailyWage
+                          ? 0
+                          : slip.daysPresent === 0
+                          ? slip.dueGrossSalaryRounded
+                          : Math.round(sundayDays * dailyRate);
                         return (
                           <React.Fragment key={slip.id}>
                             <tr
@@ -263,9 +300,37 @@ export const PayrollRunDetailModal: React.FC<Props> = ({
                               </td>
                               <td className="py-2 px-3 font-medium text-slate-900">
                                 <div>{slip.employeeName}</div>
-                                <span className="text-[10px] font-mono text-slate-400">
-                                  {slip.employeeCode}
-                                </span>
+                                <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
+                                  <span className="text-[10px] font-mono text-slate-400">
+                                    {slip.employeeCode}
+                                  </span>
+                                  {slip.absentDays > 0 ? (
+                                    <span
+                                      className="text-[9px] px-1.5 py-0.2 rounded font-semibold bg-rose-50 text-rose-700 border border-rose-200"
+                                      title={`${slip.absentDays} scheduled work days absent`}
+                                    >
+                                      {slip.absentDays}d Absent
+                                    </span>
+                                  ) : (
+                                    <span className="text-[9px] px-1.5 py-0.2 rounded font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                      Full Attendance
+                                    </span>
+                                  )}
+                                  {slip.daysPresent === 0 && slip.netSalary > 0 ? (
+                                    <span
+                                      className="text-[9px] px-1.5 py-0.2 rounded font-semibold bg-slate-100 text-slate-700 border border-slate-200"
+                                      title={`Paid for ${slip.weeklyOffDays ?? 4} statutory Sundays`}
+                                    >
+                                      {slip.weeklyOffDays ?? 4} Sundays Paid
+                                    </span>
+                                  ) : slip.daysPresent > 0 ? (
+                                    <span
+                                      className="text-[9px] px-1.5 py-0.2 rounded font-semibold bg-slate-100 text-slate-700 border border-slate-200"
+                                    >
+                                      {slip.daysPresent}d Worked
+                                    </span>
+                                  ) : null}
+                                </div>
                               </td>
                               <td className="py-2 px-3 text-slate-600">
                                 <span className="px-2 py-0.5 rounded-full text-[10px] bg-slate-100 text-slate-700 font-medium">
@@ -276,9 +341,18 @@ export const PayrollRunDetailModal: React.FC<Props> = ({
                                 Rs. {slip.grossSalary.toLocaleString()}
                               </td>
                               <td className="py-2 px-3 text-right font-mono text-rose-600 font-medium">
-                                {slip.totalDeductions > 0
-                                  ? `-Rs. ${slip.totalDeductions.toLocaleString(undefined, { maximumFractionDigits: 0 })}`
-                                  : "0"}
+                                {slip.totalDeductions > 0 ? (
+                                  <div>
+                                    <div>-Rs. {slip.totalDeductions.toLocaleString(undefined, { maximumFractionDigits: 0 })}</div>
+                                    {slip.absentDays > 0 && (
+                                      <span className="text-[9px] text-slate-400 font-normal font-sans block">
+                                        ({slip.absentDays}d abs)
+                                      </span>
+                                    )}
+                                  </div>
+                                ) : (
+                                  "0"
+                                )}
                               </td>
                               <td className="py-2 px-3 text-right font-mono text-slate-500">
                                 Rs. {slip.dueGrossSalary.toLocaleString(undefined, { maximumFractionDigits: 1 })}
@@ -292,7 +366,15 @@ export const PayrollRunDetailModal: React.FC<Props> = ({
                                   : "0"}
                               </td>
                               <td className="py-2 px-3 text-right font-mono font-bold text-emerald-700">
-                                Rs. {slip.netSalary.toLocaleString()}
+                                <div>Rs. {slip.netSalary.toLocaleString()}</div>
+                                {slip.daysPresent === 0 && slip.netSalary > 0 && (
+                                  <span
+                                    className="text-[9px] text-emerald-600 font-normal font-sans block"
+                                    title="Salary credited for statutory paid weekly off days (Sundays)"
+                                  >
+                                    (Paid Offs)
+                                  </span>
+                                )}
                               </td>
                             </tr>
 
@@ -303,7 +385,7 @@ export const PayrollRunDetailModal: React.FC<Props> = ({
                                   <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
                                     {/* Attendance details */}
                                     <div className="space-y-1.5 p-3 rounded-xl border border-slate-200 bg-white shadow-xs">
-                                      <span className="font-semibold text-slate-900 flex items-center gap-1.5">
+                                      <span className="font-semibold text-slate-900 flex items-center gap-1.5 pb-1 border-b border-slate-100">
                                         <Clock className="h-3.5 w-3.5 text-blue-600" />
                                         Attendance & Shift Details
                                       </span>
@@ -312,15 +394,27 @@ export const PayrollRunDetailModal: React.FC<Props> = ({
                                         <span className="font-mono text-slate-800">{slip.daysPresent}</span>
                                       </div>
                                       <div className="flex justify-between py-0.5 border-b border-slate-100">
+                                        <span className="text-slate-500">Weekly Offs (Paid):</span>
+                                        <span className="font-mono text-slate-800">
+                                          {sundayDays} Sundays {sundayWage > 0 ? `(Rs. ${sundayWage.toLocaleString()})` : "(Rs. 0)"}
+                                        </span>
+                                      </div>
+                                      {(slip.holidayDays ?? 0) > 0 && (
+                                        <div className="flex justify-between py-0.5 border-b border-slate-100">
+                                          <span className="text-slate-500">Paid Holidays:</span>
+                                          <span className="font-mono text-slate-800">{slip.holidayDays}</span>
+                                        </div>
+                                      )}
+                                      <div className="flex justify-between py-0.5 border-b border-slate-100">
                                         <span className="text-slate-500">Absent Days:</span>
                                         <span className="font-mono text-rose-600">
-                                          {slip.absentDays} (Rs. {slip.absentDeduction.toLocaleString(undefined, { maximumFractionDigits: 0 })})
+                                          {slip.absentDays} {slip.absentDeduction > 0 ? `(-Rs. ${slip.absentDeduction.toLocaleString(undefined, { maximumFractionDigits: 0 })})` : "(Rs. 0)"}
                                         </span>
                                       </div>
                                       <div className="flex justify-between py-0.5 border-b border-slate-100">
                                         <span className="text-slate-500">Late Minutes:</span>
                                         <span className="font-mono text-rose-600">
-                                          {slip.lateMinutes}m (Rs. {slip.lateDeduction.toLocaleString(undefined, { maximumFractionDigits: 0 })})
+                                          {slip.lateMinutes}m {slip.lateDeduction > 0 ? `(-Rs. ${slip.lateDeduction.toLocaleString(undefined, { maximumFractionDigits: 0 })})` : "(Rs. 0)"}
                                         </span>
                                       </div>
                                       <div className="flex justify-between py-0.5 border-b border-slate-100">
@@ -335,6 +429,29 @@ export const PayrollRunDetailModal: React.FC<Props> = ({
                                           {slip.overtimeMinutes}m (+Rs. {slip.overtimeAmount.toLocaleString()})
                                         </span>
                                       </div>
+                                      {slip.overtimeBreakdownSnapshot && (() => {
+                                        try {
+                                          const snap = JSON.parse(slip.overtimeBreakdownSnapshot);
+                                          if (snap?.categories?.length > 0) {
+                                            return (
+                                              <div className="mt-1.5 pt-1.5 border-t border-slate-100 space-y-1">
+                                                <span className="text-[10px] font-semibold text-slate-600 block uppercase tracking-wider">
+                                                  Rate Breakdown
+                                                </span>
+                                                {snap.categories.map((c: any, ci: number) => (
+                                                  <div key={ci} className="flex justify-between text-[11px] text-slate-500">
+                                                    <span>{c.rateType || c.category} ({c.multiplier}x):</span>
+                                                    <span className="font-mono text-slate-800 font-medium">
+                                                      {c.approvedMinutes}m • Rs. {c.calculatedAmount.toLocaleString()}
+                                                    </span>
+                                                  </div>
+                                                ))}
+                                              </div>
+                                            );
+                                          }
+                                        } catch {}
+                                        return null;
+                                      })()}
                                     </div>
 
                                     {/* Deductions & Loan recoveries */}
