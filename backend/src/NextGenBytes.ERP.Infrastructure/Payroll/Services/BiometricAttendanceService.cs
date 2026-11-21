@@ -1,8 +1,10 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using NextGenBytes.ERP.Application.Common;
 using NextGenBytes.ERP.Application.Payroll.DTOs;
 using NextGenBytes.ERP.Application.Payroll.Interfaces;
 using NextGenBytes.ERP.Domain.Payroll;
+using NextGenBytes.ERP.Domain.Payroll.Enums;
 using NextGenBytes.ERP.Infrastructure.Persistence;
 
 namespace NextGenBytes.ERP.Infrastructure.Payroll.Services;
@@ -12,15 +14,18 @@ public sealed class BiometricAttendanceService : IBiometricAttendanceService
     private readonly AppDbContext _context;
     private readonly IDatFileParser _datParser;
     private readonly IShiftPairingEngine _pairingEngine;
+    private readonly IAttendanceRulesProvider _rulesProvider;
 
     public BiometricAttendanceService(
         AppDbContext context,
         IDatFileParser datParser,
-        IShiftPairingEngine pairingEngine)
+        IShiftPairingEngine pairingEngine,
+        IAttendanceRulesProvider rulesProvider)
     {
         _context = context;
         _datParser = datParser;
         _pairingEngine = pairingEngine;
+        _rulesProvider = rulesProvider;
     }
 
     public async Task<ApiResponse<BiometricUploadResponse>> UploadAndProcessDatAsync(
@@ -53,12 +58,32 @@ public sealed class BiometricAttendanceService : IBiometricAttendanceService
         var employeeCodeMap = activeEmployees
             .ToDictionary(e => e.Code.Trim(), e => e, StringComparer.OrdinalIgnoreCase);
 
-        // 3. Create RawPunchLog records
+        // 3. Create RawPunchLog records with cross-source deduplication
+        var minTs = parsedPunches.Min(p => p.Timestamp);
+        var maxTs = parsedPunches.Max(p => p.Timestamp);
+        var deviceIds = parsedPunches.Select(p => p.BiometricDeviceId).Distinct().ToList();
+
+        var existingPunchKeys = await _context.RawPunchLogs
+            .Where(r => deviceIds.Contains(r.BiometricDeviceId) && r.PunchTimestamp >= minTs && r.PunchTimestamp <= maxTs)
+            .Select(r => new { r.BiometricDeviceId, r.PunchTimestamp })
+            .ToListAsync(ct);
+
+        var existingKeySet = existingPunchKeys
+            .Select(k => (k.BiometricDeviceId, k.PunchTimestamp))
+            .ToHashSet();
+
         var rawLogs = new List<RawPunchLog>();
+        var seenInBatch = new HashSet<(string, DateTime)>();
         var unmappedCount = 0;
 
         foreach (var p in parsedPunches)
         {
+            var key = (p.BiometricDeviceId, p.Timestamp);
+            if (existingKeySet.Contains(key) || !seenInBatch.Add(key))
+            {
+                continue; // Skip duplicate punches already ingested or duplicated within batch
+            }
+
             Employee? matchedEmp = null;
             if (!employeeMap.TryGetValue(p.BiometricDeviceId, out matchedEmp))
             {
@@ -84,13 +109,17 @@ public sealed class BiometricAttendanceService : IBiometricAttendanceService
             });
         }
 
-        await _context.RawPunchLogs.AddRangeAsync(rawLogs, ct);
-        await _context.SaveChangesAsync(ct);
+        if (rawLogs.Count > 0)
+        {
+            await _context.RawPunchLogs.AddRangeAsync(rawLogs, ct);
+            await _context.SaveChangesAsync(ct);
+        }
 
         // 4. Load shifts, calendar holidays & temporary duty roster assignments
         var shifts = await _context.ShiftDefinitions.ToListAsync(ct);
         var holidays = await _context.CompanyCalendarHolidays.ToListAsync(ct);
         var rosterAssignments = await _context.ShiftRosterAssignments.ToListAsync(ct);
+        var rules = await _rulesProvider.GetRulesAsync(ct);
 
         // 5. Run shift pairing engine
         var dailyRecords = _pairingEngine.PairAndComputeDailyAttendance(
@@ -100,7 +129,8 @@ public sealed class BiometricAttendanceService : IBiometricAttendanceService
             holidays,
             batchId,
             userId,
-            rosterAssignments);
+            rosterAssignments,
+            rules);
 
         var exceptionsFlagged = dailyRecords.Count(d => d.HasException);
 
@@ -118,6 +148,12 @@ public sealed class BiometricAttendanceService : IBiometricAttendanceService
             {
                 if (existingDaily.TryGetValue((daily.EmployeeId, daily.Date), out var existing))
                 {
+                    if (existing.IsResolved || existing.Source == "MANUAL")
+                    {
+                        // NEVER overwrite resolved or manual daily records
+                        continue;
+                    }
+
                     // Update existing
                     existing.FirstPunchIn = daily.FirstPunchIn;
                     existing.LastPunchOut = daily.LastPunchOut;
@@ -641,10 +677,14 @@ public sealed class BiometricAttendanceService : IBiometricAttendanceService
                 }
             }
 
-            record.LastPunchOut = punchOut;
-            if (record.FirstPunchIn.HasValue)
+            if (!record.FirstPunchIn.HasValue && record.LastPunchOut.HasValue)
             {
-                var diff = (int)(punchOut.ToTimeSpan() - record.FirstPunchIn.Value.ToTimeSpan()).TotalMinutes;
+                // Missing morning check-in (employee checked out in evening)
+                var shiftStart = hasRoster && roster != null
+                    ? roster.ShiftStart
+                    : (record.Employee.ShiftDefinition?.ShiftStart ?? new TimeOnly(8, 0));
+                record.FirstPunchIn = shiftStart;
+                var diff = (int)(record.LastPunchOut.Value.ToTimeSpan() - shiftStart.ToTimeSpan()).TotalMinutes;
                 if (diff < 0) diff += 1440;
                 record.WorkedMinutes = Math.Max(0, diff);
 
@@ -655,6 +695,26 @@ public sealed class BiometricAttendanceService : IBiometricAttendanceService
                 if (record.WorkedMinutes > shiftDuration)
                 {
                     record.OvertimeMinutes = record.WorkedMinutes - shiftDuration;
+                }
+            }
+            else
+            {
+                // Missing evening check-out (employee checked in in morning)
+                record.LastPunchOut = punchOut;
+                if (record.FirstPunchIn.HasValue)
+                {
+                    var diff = (int)(punchOut.ToTimeSpan() - record.FirstPunchIn.Value.ToTimeSpan()).TotalMinutes;
+                    if (diff < 0) diff += 1440;
+                    record.WorkedMinutes = Math.Max(0, diff);
+
+                    var shiftDuration = hasRoster && roster != null
+                        ? roster.ShiftDurationMinutes
+                        : (record.Employee.ShiftDefinition?.ShiftDurationMinutes ?? 540);
+
+                    if (record.WorkedMinutes > shiftDuration)
+                    {
+                        record.OvertimeMinutes = record.WorkedMinutes - shiftDuration;
+                    }
                 }
             }
 
@@ -764,6 +824,9 @@ public sealed class BiometricAttendanceService : IBiometricAttendanceService
             .ToListAsync(ct);
 
         // 4. Run shift pairing engine
+        var rules = await _rulesProvider.GetRulesAsync(ct);
+
+        // 4. Run shift pairing engine
         var recomputedRecords = _pairingEngine.PairAndComputeDailyAttendance(
             rawLogs,
             activeEmployees,
@@ -771,7 +834,8 @@ public sealed class BiometricAttendanceService : IBiometricAttendanceService
             holidays,
             $"RECALC_{DateTime.UtcNow.Ticks}",
             userId ?? "system",
-            rosterAssignments);
+            rosterAssignments,
+            rules);
 
         // Filter to target month
         var monthRecords = recomputedRecords
@@ -787,9 +851,9 @@ public sealed class BiometricAttendanceService : IBiometricAttendanceService
         {
             if (existingDailies.TryGetValue((daily.EmployeeId, daily.Date), out var existing))
             {
-                if (existing.IsResolved)
+                if (existing.Source == "MANUAL" || existing.IsResolved)
                 {
-                    // Preserve supervisor's manual punch corrections, but update schedule-derived metrics
+                    // Preserve supervisor's manual punch corrections & manual records, but update schedule-derived metrics
                     existing.LateMinutes = daily.LateMinutes;
                     existing.EarlyLeaveMinutes = daily.EarlyLeaveMinutes;
                     existing.ShiftPayMultiplier = daily.ShiftPayMultiplier ?? existing.ShiftPayMultiplier;
@@ -849,6 +913,14 @@ public sealed class BiometricAttendanceService : IBiometricAttendanceService
             return ApiResponse<int>.Fail("Invalid monthYear format. Use YYYY-MM.");
         }
 
+        // Check payroll lock
+        var isLocked = await _context.PayrollRuns
+            .AnyAsync(r => r.MonthYear == monthYear && (r.Status == NextGenBytes.ERP.Domain.Payroll.Enums.PayrollRunStatus.Approved || r.Status == NextGenBytes.ERP.Domain.Payroll.Enums.PayrollRunStatus.Paid), ct);
+        if (isLocked)
+        {
+            return ApiResponse<int>.Ok(0, $"Monthly attendance summary synchronization skipped for {monthYear} because payroll is approved/finalized for this period.");
+        }
+
         var start = DateOnly.FromDateTime(date);
         var end = start.AddMonths(1).AddDays(-1);
 
@@ -860,11 +932,14 @@ public sealed class BiometricAttendanceService : IBiometricAttendanceService
 
         // Load calendar holidays & configured weekly-off policy (no hardcoded Sundays)
         var calendarHolidays = await _context.CompanyCalendarHolidays
-            .Where(h => (h.Date >= start && h.Date <= end) || h.RestDayOfWeek != null)
+            .Where(h => (h.Date >= start && h.Date <= end) || h.IsRecurringYearly || (h.RestDayOfWeek != null && h.Date == default))
             .ToListAsync(ct);
 
-        var holidayDates = calendarHolidays.Where(h => h.RestDayOfWeek == null).Select(h => h.Date).ToHashSet();
-        var defaultWeeklyOff = calendarHolidays.FirstOrDefault(h => h.RestDayOfWeek != null)?.RestDayOfWeek ?? DayOfWeek.Sunday;
+        var holidayDates = calendarHolidays
+            .Where(h => (h.Date >= start && h.Date <= end) || (h.IsRecurringYearly && h.Date.Month == start.Month))
+            .Select(h => new DateOnly(start.Year, h.Date.Month, h.Date.Day))
+            .ToHashSet();
+        var defaultWeeklyOff = calendarHolidays.FirstOrDefault(h => h.RestDayOfWeek != null && h.Date == default)?.RestDayOfWeek ?? DayOfWeek.Sunday;
 
         // Load duty roster assignments for target month
         var rosterAssignments = await _context.ShiftRosterAssignments
@@ -897,11 +972,14 @@ public sealed class BiometricAttendanceService : IBiometricAttendanceService
             int daysPresent = 0;
             int pendingExceptions = 0;
             int absentDays = 0;
+            int weeklyOffDays = 0;
+            int holidayDays = 0;
             int lateMinutes = 0;
             int overtimeMinutes = 0;
             int nightShiftsCount = 0;
             int nightShiftMinutes = 0;
             int totalPendingOtMins = 0;
+            int totalCalendarDays = (end.Day - start.Day + 1);
 
             if (grouped.TryGetValue(emp.Id, out var empDailies))
             {
@@ -916,8 +994,20 @@ public sealed class BiometricAttendanceService : IBiometricAttendanceService
 
                     if (!isScheduledWorkDay)
                     {
+                        if (isHoliday)
+                            holidayDays++;
+                        else
+                            weeklyOffDays++;
+
                         // Weekly off or holiday.
-                        // Do not double-count unworked post-night rest days as DaysPresent!
+                        // If employee worked on this off day or holiday, credit as Present
+                        if (empDailiesByDate.TryGetValue(curr, out var nonSchedDailies))
+                        {
+                            if (nonSchedDailies.Any(d => d.WorkedMinutes > 0 || (d.IsResolved && d.IsBaseWageApproved)))
+                            {
+                                daysPresent++;
+                            }
+                        }
                         continue;
                     }
 
@@ -931,7 +1021,7 @@ public sealed class BiometricAttendanceService : IBiometricAttendanceService
                         {
                             absentDays++;
                         }
-                        else if (dailiesForDay.Any(d => d.WorkedMinutes > 0))
+                        else if (dailiesForDay.Any(d => d.WorkedMinutes > 0 || (d.IsResolved && d.IsBaseWageApproved)))
                         {
                             daysPresent++;
                         }
@@ -975,52 +1065,150 @@ public sealed class BiometricAttendanceService : IBiometricAttendanceService
                 {
                     var isHoliday = holidayDates.Contains(curr);
                     var hasRoster = rosterLookup.Contains((emp.Id, curr));
-                    if ((curr.DayOfWeek != defaultWeeklyOff && !isHoliday) || hasRoster)
+                    var isScheduledWorkDay = (curr.DayOfWeek != defaultWeeklyOff && !isHoliday) || hasRoster;
+                    if (!isScheduledWorkDay)
+                    {
+                        if (isHoliday) holidayDays++;
+                        else weeklyOffDays++;
+                    }
+                    else
                     {
                         absentDays++;
                     }
                 }
             }
 
-            if (existingSummaries.TryGetValue(emp.Id, out var summary))
+            var payableDays = activeContract?.PayType == PayType.DailyWage
+                ? (decimal)daysPresent
+                : Math.Max(0m, (decimal)(totalCalendarDays - absentDays));
+
+            var latestValuesDict = new Dictionary<string, object>
             {
-                summary.DaysPresent = daysPresent;
-                summary.AbsentDays = absentDays;
-                summary.LateMinutes = lateMinutes;
-                summary.OvertimeMinutes = overtimeMinutes;
-                summary.OvertimeHours = Math.Round((decimal)overtimeMinutes / 60m, 2);
-                summary.NightShiftsCount = nightShiftsCount;
-                summary.NightShiftMinutes = nightShiftMinutes;
-                summary.PendingExceptionsCount = pendingExceptions;
-                summary.PendingOvertimeMinutes = totalPendingOtMins;
-                summary.UpdatedAt = DateTime.UtcNow;
-                summary.UpdatedBy = userId;
-            }
-            else
+                ["DaysPresent"] = (decimal)daysPresent,
+                ["AbsentDays"] = (decimal)absentDays,
+                ["WeeklyOffDays"] = weeklyOffDays,
+                ["HolidayDays"] = holidayDays,
+                ["TotalPayableDays"] = payableDays,
+                ["TotalCalendarDays"] = totalCalendarDays,
+                ["LateMinutes"] = lateMinutes,
+                ["OvertimeHours"] = Math.Round((decimal)overtimeMinutes / 60m, 2),
+                ["OvertimeMinutes"] = overtimeMinutes,
+                ["NightShiftsCount"] = nightShiftsCount,
+                ["NightShiftMinutes"] = nightShiftMinutes,
+                ["PendingExceptionsCount"] = pendingExceptions,
+                ["PendingOvertimeMinutes"] = totalPendingOtMins
+            };
+            var latestBiometricJson = JsonSerializer.Serialize(latestValuesDict);
+
+            const int maxRetries = 3;
+            for (int attempt = 1; attempt <= maxRetries; attempt++)
             {
-                var newSummary = new AttendanceSummary
+                try
                 {
-                    Id = Guid.NewGuid(),
-                    EmployeeId = emp.Id,
-                    MonthYear = monthYear,
-                    DaysPresent = daysPresent,
-                    AbsentDays = absentDays,
-                    LateMinutes = lateMinutes,
-                    OvertimeMinutes = overtimeMinutes,
-                    OvertimeHours = Math.Round((decimal)overtimeMinutes / 60m, 2),
-                    NightShiftsCount = nightShiftsCount,
-                    NightShiftMinutes = nightShiftMinutes,
-                    PendingExceptionsCount = pendingExceptions,
-                    PendingOvertimeMinutes = totalPendingOtMins,
-                    CreatedAt = DateTime.UtcNow,
-                    CreatedBy = userId
-                };
-                _context.AttendanceSummaries.Add(newSummary);
+                    // Always read fresh summary from database immediately before saving
+                    var summary = await _context.AttendanceSummaries
+                        .FirstOrDefaultAsync(s => s.EmployeeId == emp.Id && s.MonthYear == monthYear, ct);
+
+                    if (summary == null)
+                    {
+                        summary = new AttendanceSummary
+                        {
+                            Id = Guid.NewGuid(),
+                            EmployeeId = emp.Id,
+                            MonthYear = monthYear,
+                            DaysPresent = daysPresent,
+                            AbsentDays = absentDays,
+                            WeeklyOffDays = weeklyOffDays,
+                            HolidayDays = holidayDays,
+                            TotalPayableDays = payableDays,
+                            TotalCalendarDays = totalCalendarDays,
+                            LateMinutes = lateMinutes,
+                            OvertimeMinutes = overtimeMinutes,
+                            OvertimeHours = Math.Round((decimal)overtimeMinutes / 60m, 2),
+                            NightShiftsCount = nightShiftsCount,
+                            NightShiftMinutes = nightShiftMinutes,
+                            PendingExceptionsCount = pendingExceptions,
+                            PendingOvertimeMinutes = totalPendingOtMins,
+                            OriginalBiometricValues = latestBiometricJson,
+                            LatestBiometricValues = latestBiometricJson,
+                            LastBiometricSyncAt = DateTime.UtcNow,
+                            CreatedAt = DateTime.UtcNow,
+                            CreatedBy = userId
+                        };
+                        _context.AttendanceSummaries.Add(summary);
+                    }
+                    else
+                    {
+                        var overriddenFields = summary.GetOverriddenFieldsSet();
+                        bool protectOvertime = overriddenFields.Contains(nameof(summary.OvertimeHours)) ||
+                                               overriddenFields.Contains(nameof(summary.OvertimeMinutes)) ||
+                                               overriddenFields.Contains("OvertimeHours") ||
+                                               overriddenFields.Contains("OvertimeMinutes");
+
+                        if (!overriddenFields.Contains(nameof(summary.DaysPresent)) && !overriddenFields.Contains("DaysPresent"))
+                            summary.DaysPresent = daysPresent;
+
+                        if (!overriddenFields.Contains(nameof(summary.AbsentDays)) && !overriddenFields.Contains("AbsentDays"))
+                            summary.AbsentDays = absentDays;
+
+                        summary.WeeklyOffDays = weeklyOffDays;
+                        summary.HolidayDays = holidayDays;
+                        summary.TotalCalendarDays = totalCalendarDays;
+                        summary.TotalPayableDays = activeContract?.PayType == PayType.DailyWage
+                            ? summary.DaysPresent
+                            : Math.Max(0m, (decimal)(totalCalendarDays - summary.AbsentDays));
+
+                        if (!overriddenFields.Contains(nameof(summary.LateMinutes)) && !overriddenFields.Contains("LateMinutes"))
+                            summary.LateMinutes = lateMinutes;
+
+                        if (!protectOvertime)
+                        {
+                            summary.OvertimeMinutes = overtimeMinutes;
+                            summary.OvertimeHours = Math.Round((decimal)overtimeMinutes / 60m, 2);
+                        }
+
+                        if (!overriddenFields.Contains(nameof(summary.NightShiftsCount)) && !overriddenFields.Contains("NightShiftsCount"))
+                            summary.NightShiftsCount = nightShiftsCount;
+
+                        if (!overriddenFields.Contains(nameof(summary.NightShiftMinutes)) && !overriddenFields.Contains("NightShiftMinutes"))
+                            summary.NightShiftMinutes = nightShiftMinutes;
+
+                        summary.PendingExceptionsCount = pendingExceptions;
+                        summary.PendingOvertimeMinutes = totalPendingOtMins;
+
+                        if (string.IsNullOrEmpty(summary.OriginalBiometricValues))
+                            summary.OriginalBiometricValues = latestBiometricJson;
+
+                        summary.LatestBiometricValues = latestBiometricJson;
+                        summary.LastBiometricSyncAt = DateTime.UtcNow;
+                        summary.UpdatedAt = DateTime.UtcNow;
+                        summary.UpdatedBy = userId;
+                    }
+
+                    await _context.SaveChangesAsync(ct);
+                    updatedCount++;
+                    break;
+                }
+                catch (DbUpdateConcurrencyException)
+                {
+                    foreach (var entry in _context.ChangeTracker.Entries<AttendanceSummary>().ToList())
+                    {
+                        if (entry.Entity.EmployeeId == emp.Id && entry.Entity.MonthYear == monthYear)
+                        {
+                            entry.State = EntityState.Detached;
+                        }
+                    }
+
+                    if (attempt >= maxRetries)
+                    {
+                        break;
+                    }
+
+                    await Task.Delay(50, ct);
+                }
             }
-            updatedCount++;
         }
 
-        await _context.SaveChangesAsync(ct);
         return ApiResponse<int>.Ok(updatedCount);
     }
 }

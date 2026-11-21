@@ -133,12 +133,17 @@ public sealed class ShiftDefinitionDto
     public TimeOnly ShiftEnd { get; init; }
     public int ShiftDurationMinutes { get; init; }
 
-    public int GraceLateMinutes { get; init; }
-    public GraceDeductionMode GraceMode { get; init; }
+    public int? GraceLateMinutes { get; init; }
+    public GraceDeductionMode? GraceMode { get; init; }
 
     public bool IsOvernightShift { get; init; }
     public TimeOnly NightShiftStart { get; init; }
     public TimeOnly NightShiftEnd { get; init; }
+
+    public int EarlyArrivalMarginMinutes { get; init; } = 120;
+    public int LateArrivalMarginMinutes { get; init; } = 120;
+    public int EarlyDepartureMarginMinutes { get; init; } = 120;
+    public int MaxOvertimeMarginMinutes { get; init; } = 360;
 
     public bool IsActive { get; init; }
     public int AssignedEmployeeCount { get; init; }
@@ -153,12 +158,17 @@ public sealed class CreateShiftDefinitionRequest
     public TimeOnly ShiftEnd { get; init; }
     public int ShiftDurationMinutes { get; init; }
 
-    public int GraceLateMinutes { get; init; } = 10;
-    public GraceDeductionMode GraceMode { get; init; } = GraceDeductionMode.DeductAllFromStart;
+    public int? GraceLateMinutes { get; init; } = 10;
+    public GraceDeductionMode? GraceMode { get; init; } = GraceDeductionMode.DeductAllFromStart;
 
     public bool IsOvernightShift { get; init; } = false;
     public TimeOnly NightShiftStart { get; init; } = new(18, 0);
     public TimeOnly NightShiftEnd { get; init; } = new(6, 0);
+
+    public int EarlyArrivalMarginMinutes { get; init; } = 120;
+    public int LateArrivalMarginMinutes { get; init; } = 120;
+    public int EarlyDepartureMarginMinutes { get; init; } = 120;
+    public int MaxOvertimeMarginMinutes { get; init; } = 360;
 }
 
 public sealed class UpdateShiftDefinitionRequest
@@ -170,13 +180,73 @@ public sealed class UpdateShiftDefinitionRequest
     public TimeOnly ShiftEnd { get; init; }
     public int ShiftDurationMinutes { get; init; }
 
-    public int GraceLateMinutes { get; init; }
-    public GraceDeductionMode GraceMode { get; init; }
+    public int? GraceLateMinutes { get; init; }
+    public GraceDeductionMode? GraceMode { get; init; }
 
     public bool IsOvernightShift { get; init; }
     public TimeOnly NightShiftStart { get; init; }
     public TimeOnly NightShiftEnd { get; init; }
 
+    public int EarlyArrivalMarginMinutes { get; init; } = 120;
+    public int LateArrivalMarginMinutes { get; init; } = 120;
+    public int EarlyDepartureMarginMinutes { get; init; } = 120;
+    public int MaxOvertimeMarginMinutes { get; init; } = 360;
+
     public bool IsActive { get; init; }
+}
+
+public sealed class BiometricDeviceDto
+{
+    public Guid Id { get; init; }
+    public string Name { get; init; } = string.Empty;
+    public string IpAddress { get; init; } = string.Empty;
+    public int Port { get; init; } = 4370;
+    public int CommKey { get; init; } = 0;
+    public string? SerialNumber { get; init; }
+    public string DeviceModel { get; init; } = "ZKTeco K40";
+    public string? FirmwareVersion { get; init; }
+    public bool IsActive { get; init; } = true;
+    public BiometricDeviceStatus Status { get; init; } = BiometricDeviceStatus.Offline;
+    public DateTime? LastPingAt { get; init; }
+    public DateTime? LastSyncAt { get; init; }
+    public int SyncIntervalSeconds { get; init; } = 30;
+    public string? LastError { get; init; }
+}
+
+public sealed class CreateBiometricDeviceRequest
+{
+    public string Name { get; init; } = "Main Gate K40";
+    public string IpAddress { get; init; } = "192.168.1.201";
+    public int Port { get; init; } = 4370;
+    public int CommKey { get; init; } = 0;
+    public string DeviceModel { get; init; } = "ZKTeco K40";
+    public int SyncIntervalSeconds { get; init; } = 30;
+}
+
+public sealed class UpdateBiometricDeviceRequest
+{
+    public string Name { get; init; } = string.Empty;
+    public string IpAddress { get; init; } = string.Empty;
+    public int Port { get; init; } = 4370;
+    public int CommKey { get; init; } = 0;
+    public bool IsActive { get; init; } = true;
+    public int SyncIntervalSeconds { get; init; } = 30;
+}
+
+public sealed class LivePunchNotificationDto
+{
+    public Guid? EmployeeId { get; init; }
+    public string EmployeeCode { get; init; } = string.Empty;
+    public string EmployeeName { get; init; } = string.Empty;
+    public string? DepartmentName { get; init; }
+    public DateTime PunchTime { get; init; }
+    public string Action { get; init; } = "CheckIn"; // "CheckIn" or "CheckOut"
+    public string ShiftName { get; init; } = "Standard Shift";
+    public bool IsDutyRoster { get; init; }
+    public string StatusText { get; init; } = string.Empty;
+    public string BadgeVariant { get; init; } = "checkin"; // "checkin", "checkout", "night"
+    public bool IsLate { get; init; }
+    public int LateMinutes { get; init; }
+    public string DeviceName { get; init; } = string.Empty;
 }
 

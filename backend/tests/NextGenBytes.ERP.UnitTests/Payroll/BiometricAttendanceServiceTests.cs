@@ -24,7 +24,8 @@ public sealed class BiometricAttendanceServiceTests
         _context = new AppDbContext(options);
         _pairingEngine = new ShiftPairingEngine();
         var parser = new DatFileParser();
-        _sut = new BiometricAttendanceService(_context, parser, _pairingEngine);
+        var rulesProvider = new AttendanceRulesProvider(_context);
+        _sut = new BiometricAttendanceService(_context, parser, _pairingEngine, rulesProvider);
     }
 
     [Fact]

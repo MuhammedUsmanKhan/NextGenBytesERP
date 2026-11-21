@@ -14,7 +14,26 @@ public sealed class DailyAttendance
     public int LateMinutes { get; set; }
     public int EarlyLeaveMinutes { get; set; }
     public int WorkedMinutes { get; set; }
-    public int OvertimeMinutes { get; set; }
+    public int OvertimeMinutes { get; set; } // Backward-compatible summary minutes
+
+    // Rate-Aware Overtime Tracking
+    public int OvertimeWorkedMinutes { get; set; }
+    public int OvertimeApprovedMinutes { get; set; }
+    public int PendingOvertimeMinutes { get; set; } = 0;
+    public int OvertimePendingMinutes
+    {
+        get => PendingOvertimeMinutes;
+        set => PendingOvertimeMinutes = value;
+    }
+    public int OvertimeRejectedMinutes { get; set; }
+    public int OvertimeExcludedMinutes { get; set; }
+
+    public string? OvertimeRateType { get; set; } // "Normal", "Special", "WeeklyOff", "PublicHoliday"
+    public decimal? OvertimeMultiplierSnapshot { get; set; }
+    public decimal? OvertimeHourlyRateSnapshot { get; set; }
+    public decimal? OvertimeCalculatedAmount { get; set; }
+    public Guid? AppliedOvertimePolicyId { get; set; }
+    public OvertimePolicy? AppliedOvertimePolicy { get; set; }
 
     public bool IsNightShift { get; set; }
     public bool IsAbsent { get; set; }
@@ -26,7 +45,6 @@ public sealed class DailyAttendance
     // Tier 2 & Tier 3 Separation Flags
     public bool IsBaseWageApproved { get; set; } = true;
     public bool IsOvertimeApproved { get; set; } = false;
-    public int PendingOvertimeMinutes { get; set; } = 0;
     public decimal? PendingPayMultiplier { get; set; }
 
     // Exception tracking & HR resolution
@@ -46,5 +64,6 @@ public sealed class DailyAttendance
     public string CreatedBy { get; set; } = string.Empty;
     public DateTime? UpdatedAt { get; set; }
     public string? UpdatedBy { get; set; }
-}
 
+    public ICollection<OvertimeRequest> OvertimeRequests { get; set; } = [];
+}

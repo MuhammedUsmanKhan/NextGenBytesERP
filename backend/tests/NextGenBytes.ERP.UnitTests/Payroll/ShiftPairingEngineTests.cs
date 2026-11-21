@@ -1,7 +1,9 @@
 using FluentAssertions;
+using NextGenBytes.ERP.Application.Payroll.DTOs;
 using NextGenBytes.ERP.Domain.Payroll;
 using NextGenBytes.ERP.Domain.Payroll.Enums;
 using NextGenBytes.ERP.Infrastructure.Payroll.Services;
+using NextGenBytes.ERP.UnitTests.Payroll.Fixtures;
 using Xunit;
 
 namespace NextGenBytes.ERP.UnitTests.Payroll;
@@ -10,22 +12,22 @@ public sealed class ShiftPairingEngineTests
 {
     private readonly ShiftPairingEngine _sut = new();
 
-    private readonly Employee _employee = new()
+    private readonly Employee _dayEmployee = new()
     {
         Id = Guid.NewGuid(),
         Code = "EMP-001",
-        FullName = "Arsalan Ahmed",
-        BiometricDeviceId = "75",
+        FullName = "Navaid Shaikh",
+        BiometricDeviceId = "2",
         Status = "Active"
     };
 
-    private readonly ShiftDefinition _dayShift = new()
+    private readonly ShiftDefinition _standardDayShift = new()
     {
         Id = Guid.NewGuid(),
-        Name = "Day Shift (9h)",
+        Name = "Standard Day Shift (10h)",
         ShiftStart = new TimeOnly(8, 0),
-        ShiftEnd = new TimeOnly(17, 0),
-        ShiftDurationMinutes = 540,
+        ShiftEnd = new TimeOnly(18, 0),
+        ShiftDurationMinutes = 600,
         GraceLateMinutes = 10,
         GraceMode = GraceDeductionMode.DeductAllFromStart,
         IsOvernightShift = false,
@@ -34,125 +36,305 @@ public sealed class ShiftPairingEngineTests
         IsActive = true
     };
 
+    // ==========================================
+    // DAY SHIFT SCENARIOS (1 to 10)
+    // ==========================================
+
     [Fact]
-    public void PairAndCompute_CollapsesRapidDuplicatesWithin60Seconds()
+    public void Scenario01_ThreeConsecutiveDays_ProducesThreeCleanRecords_NoNightShiftLeakage()
     {
-        // 3 punches within 16 seconds (like row 25-27 in client's file)
+        // Mon Aug 3, Tue Aug 4, Wed Aug 5 (or Aug 10, 11, 12)
         var punches = new List<RawPunchLog>
         {
-            new() { Id = Guid.NewGuid(), EmployeeId = _employee.Id, PunchTimestamp = new DateTime(2026, 8, 3, 8, 0, 0) },
-            new() { Id = Guid.NewGuid(), EmployeeId = _employee.Id, PunchTimestamp = new DateTime(2026, 8, 3, 8, 0, 15) },
-            new() { Id = Guid.NewGuid(), EmployeeId = _employee.Id, PunchTimestamp = new DateTime(2026, 8, 3, 8, 0, 30) },
-            new() { Id = Guid.NewGuid(), EmployeeId = _employee.Id, PunchTimestamp = new DateTime(2026, 8, 3, 17, 0, 0) }
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 10, 8, 5, 0) },
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 10, 18, 6, 0) },
+
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 11, 8, 4, 0) },
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 11, 18, 7, 0) },
+
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 12, 8, 3, 0) },
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 12, 18, 5, 0) }
         };
 
         var daily = _sut.PairAndComputeDailyAttendance(
             punches,
-            [_employee],
-            [_dayShift],
+            [_dayEmployee],
+            [_standardDayShift],
             [],
             "BATCH-01",
             "tester");
 
-        daily.Should().HaveCount(1);
-        daily[0].FirstPunchIn.Should().Be(new TimeOnly(8, 0));
-        daily[0].LastPunchOut.Should().Be(new TimeOnly(17, 0));
-        daily[0].WorkedMinutes.Should().Be(540);
-        daily[0].LateMinutes.Should().Be(0);
-        daily[0].HasException.Should().BeFalse();
+        daily.Should().HaveCount(3);
+        foreach (var rec in daily)
+        {
+            rec.IsNightShift.Should().BeFalse();
+            rec.HasException.Should().BeFalse();
+            rec.IsSinglePunchMissing.Should().BeFalse();
+            rec.LateMinutes.Should().Be(0);
+            rec.WorkedMinutes.Should().BeInRange(590, 615);
+        }
     }
 
     [Fact]
-    public void PairAndCompute_CalculatesGraceWindowAccurately()
+    public void Scenario02_SixDayRunMonSat_WithSundayGap_ThenNextWeek_AllClean()
     {
-        // Arrival at 08:08 (within 10 min grace) -> Late = 0
-        var punchesOnTime = new List<RawPunchLog>
+        var punches = new List<RawPunchLog>();
+        // Week 1: Mon Aug 3 to Sat Aug 8
+        for (int day = 3; day <= 8; day++)
         {
-            new() { Id = Guid.NewGuid(), EmployeeId = _employee.Id, PunchTimestamp = new DateTime(2026, 8, 4, 8, 8, 0) },
-            new() { Id = Guid.NewGuid(), EmployeeId = _employee.Id, PunchTimestamp = new DateTime(2026, 8, 4, 17, 0, 0) }
+            punches.Add(new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, day, 8, 2, 0) });
+            punches.Add(new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, day, 18, 3, 0) });
+        }
+        // Sunday Aug 9: Gap (no punches)
+        // Week 2: Mon Aug 10 to Sat Aug 15
+        for (int day = 10; day <= 15; day++)
+        {
+            punches.Add(new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, day, 8, 1, 0) });
+            punches.Add(new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, day, 18, 4, 0) });
+        }
+
+        var daily = _sut.PairAndComputeDailyAttendance(
+            punches,
+            [_dayEmployee],
+            [_standardDayShift],
+            [],
+            "BATCH-02",
+            "tester");
+
+        daily.Should().HaveCount(12);
+        daily.Should().OnlyContain(d => !d.IsNightShift && !d.HasException && d.WorkedMinutes >= 600);
+    }
+
+    [Fact]
+    public void Scenario03_LoneMorningPunch_FlagsMissingCheckout_NextMorningRemainsOnOwnDate()
+    {
+        var punches = new List<RawPunchLog>
+        {
+            // Aug 27: Morning punch only (forgot checkout or device missed)
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 27, 8, 12, 0) },
+            // Aug 28: Clean day
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 28, 8, 5, 0) },
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 28, 18, 5, 0) }
         };
 
-        var daily1 = _sut.PairAndComputeDailyAttendance(punchesOnTime, [_employee], [_dayShift], [], "BATCH-01", "tester");
-        daily1[0].LateMinutes.Should().Be(0);
+        var daily = _sut.PairAndComputeDailyAttendance(
+            punches,
+            [_dayEmployee],
+            [_standardDayShift],
+            [],
+            "BATCH-03",
+            "tester");
 
-        // Arrival at 08:15 (breaches 10 min grace, DeductAllFromStart) -> Late = 15
+        daily.Should().HaveCount(2);
+
+        var aug27 = daily.First(d => d.Date == new DateOnly(2026, 8, 27));
+        aug27.HasException.Should().BeTrue();
+        aug27.IsSinglePunchMissing.Should().BeTrue();
+        aug27.ExceptionType.Should().Be("MISSING_CHECKOUT");
+        aug27.FirstPunchIn.Should().Be(new TimeOnly(8, 12));
+        aug27.LastPunchOut.Should().BeNull();
+        aug27.LateMinutes.Should().Be(12); // Late computed from morning punch (> 10m grace)
+
+        var aug28 = daily.First(d => d.Date == new DateOnly(2026, 8, 28));
+        aug28.HasException.Should().BeFalse();
+        aug28.FirstPunchIn.Should().Be(new TimeOnly(8, 5));
+        aug28.LastPunchOut.Should().Be(new TimeOnly(18, 5));
+    }
+
+    [Fact]
+    public void Scenario04_LoneEveningPunch_FlagsMissingCheckin_LateMinutesZero_DoesNotClaimNextDay()
+    {
+        var punches = new List<RawPunchLog>
+        {
+            // Aug 3: Evening punch only (device missed morning)
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 3, 18, 16, 0) },
+            // Aug 4: Regular morning punch
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 4, 8, 5, 0) },
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 4, 18, 5, 0) }
+        };
+
+        var daily = _sut.PairAndComputeDailyAttendance(
+            punches,
+            [_dayEmployee],
+            [_standardDayShift],
+            [],
+            "BATCH-04",
+            "tester");
+
+        daily.Should().HaveCount(2);
+
+        var aug3 = daily.First(d => d.Date == new DateOnly(2026, 8, 3));
+        aug3.HasException.Should().BeTrue();
+        aug3.IsSinglePunchMissing.Should().BeTrue();
+        aug3.ExceptionType.Should().Be("MISSING_CHECKIN");
+        aug3.FirstPunchIn.Should().BeNull();
+        aug3.LastPunchOut.Should().Be(new TimeOnly(18, 16));
+        aug3.LateMinutes.Should().Be(0); // MUST NEVER PRODUCE ~600 late minutes!
+        aug3.IsAbsent.Should().BeFalse();
+
+        var aug4 = daily.First(d => d.Date == new DateOnly(2026, 8, 4));
+        aug4.HasException.Should().BeFalse();
+        aug4.FirstPunchIn.Should().Be(new TimeOnly(8, 5));
+    }
+
+    [Fact]
+    public void Scenario05_DuplicatePunchesWithinWindow_FiltersDuplicate_DayStaysClean()
+    {
+        var punches = new List<RawPunchLog>
+        {
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 11, 8, 5, 59) },
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 11, 18, 6, 51) },
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 11, 18, 6, 51) } // Identical duplicate
+        };
+
+        var daily = _sut.PairAndComputeDailyAttendance(
+            punches,
+            [_dayEmployee],
+            [_standardDayShift],
+            [],
+            "BATCH-05",
+            "tester");
+
+        daily.Should().HaveCount(1);
+        daily[0].HasException.Should().BeFalse();
+        daily[0].WorkedMinutes.Should().Be(600);
+        daily[0].FirstPunchIn.Should().Be(new TimeOnly(8, 5, 59));
+        daily[0].LastPunchOut.Should().Be(new TimeOnly(18, 6, 51));
+    }
+
+    [Fact]
+    public void Scenario06_DeviceStatusFlagIgnored_MorningPunchTreatedAsMorning()
+    {
+        // Biometric device says in/out status type is unreliable (e.g. marked as Out PunchState = 1)
+        var punches = new List<RawPunchLog>
+        {
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 31, 7, 51, 44), PunchState = 1 }
+        };
+
+        var daily = _sut.PairAndComputeDailyAttendance(
+            punches,
+            [_dayEmployee],
+            [_standardDayShift],
+            [],
+            "BATCH-06",
+            "tester");
+
+        daily.Should().HaveCount(1);
+        daily[0].Date.Should().Be(new DateOnly(2026, 8, 31));
+        daily[0].FirstPunchIn.Should().Be(new TimeOnly(7, 51, 44));
+        daily[0].ExceptionType.Should().Be("MISSING_CHECKOUT");
+    }
+
+    [Fact]
+    public void Scenario07_StaysLateUntil1905_CalculatesOvertime_LeavesEarly_CalculatesEarlyLeave()
+    {
+        // Aug 8: Stays late until 19:05 (65 mins OT over 600m shift)
         var punchesLate = new List<RawPunchLog>
         {
-            new() { Id = Guid.NewGuid(), EmployeeId = _employee.Id, PunchTimestamp = new DateTime(2026, 8, 5, 8, 15, 0) },
-            new() { Id = Guid.NewGuid(), EmployeeId = _employee.Id, PunchTimestamp = new DateTime(2026, 8, 5, 17, 0, 0) }
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 8, 8, 0, 0) },
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 8, 19, 5, 0) }
         };
 
-        var daily2 = _sut.PairAndComputeDailyAttendance(punchesLate, [_employee], [_dayShift], [], "BATCH-01", "tester");
-        daily2[0].LateMinutes.Should().Be(15);
+        var daily1 = _sut.PairAndComputeDailyAttendance(punchesLate, [_dayEmployee], [_standardDayShift], [], "BATCH-07A", "tester");
+        daily1[0].IsNightShift.Should().BeFalse();
+        daily1[0].WorkedMinutes.Should().Be(665);
+        daily1[0].OvertimeMinutes.Should().Be(65);
+
+        // Aug 10: Leaves early at 17:30 (30 mins early leave)
+        var punchesEarly = new List<RawPunchLog>
+        {
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 10, 8, 0, 0) },
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 10, 17, 30, 0) }
+        };
+
+        var daily2 = _sut.PairAndComputeDailyAttendance(punchesEarly, [_dayEmployee], [_standardDayShift], [], "BATCH-07B", "tester");
+        daily2[0].EarlyLeaveMinutes.Should().Be(30);
     }
 
     [Fact]
-    public void PairAndCompute_FlagsSinglePunchAsMissingCheckoutException()
+    public void Scenario08_WorksOnSundayOrHoliday_EntireWorkedTimeCountsAsOvertime()
     {
-        // Employee punched in at 08:00 but forgot to punch out
-        var punches = new List<RawPunchLog>
+        // Aug 2, 2026 is Sunday
+        var punchesSunday = new List<RawPunchLog>
         {
-            new() { Id = Guid.NewGuid(), EmployeeId = _employee.Id, PunchTimestamp = new DateTime(2026, 8, 6, 8, 0, 0) }
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 2, 9, 0, 0) },
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 2, 17, 0, 0) }
         };
 
-        var daily = _sut.PairAndComputeDailyAttendance(punches, [_employee], [_dayShift], [], "BATCH-01", "tester");
+        var daily = _sut.PairAndComputeDailyAttendance(
+            punchesSunday,
+            [_dayEmployee],
+            [_standardDayShift],
+            [],
+            "BATCH-08",
+            "tester");
 
         daily.Should().HaveCount(1);
-        daily[0].HasException.Should().BeTrue();
-        daily[0].IsSinglePunchMissing.Should().BeTrue();
-        daily[0].ExceptionType.Should().Be("SINGLE_PUNCH_MISSING");
+        daily[0].IsWeekend.Should().BeTrue();
+        daily[0].WorkedMinutes.Should().Be(480);
+        daily[0].OvertimeMinutes.Should().Be(480);
     }
 
     [Fact]
-    public void PairAndCompute_HandlesOvernightShiftAcrossMidnightAccurately()
+    public void Scenario09_EveningPunchFollowedByMorningPunchBeyondMaxShiftHours_NotPairedAsSingleShift()
     {
-        var nightShift = new ShiftDefinition
-        {
-            Id = Guid.NewGuid(),
-            Name = "Furnace Night Shift",
-            ShiftStart = new TimeOnly(20, 0),
-            ShiftEnd = new TimeOnly(6, 0),
-            ShiftDurationMinutes = 600, // 10h
-            IsOvernightShift = true,
-            NightShiftStart = new TimeOnly(18, 0),
-            NightShiftEnd = new TimeOnly(6, 0),
-            IsActive = true
-        };
-
-        _employee.ShiftDefinition = nightShift;
-
-        // Punched IN at 20:00 on Aug 10, punched OUT at 06:00 on Aug 11
+        // Worker punches at 18:00, then next punch is 16 hours later at 10:00 (> 14h MaxShiftHours)
         var punches = new List<RawPunchLog>
         {
-            new() { Id = Guid.NewGuid(), EmployeeId = _employee.Id, PunchTimestamp = new DateTime(2026, 8, 10, 20, 0, 0) },
-            new() { Id = Guid.NewGuid(), EmployeeId = _employee.Id, PunchTimestamp = new DateTime(2026, 8, 11, 6, 0, 0) }
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 10, 18, 0, 0) },
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 11, 10, 0, 0) }
         };
 
-        var daily = _sut.PairAndComputeDailyAttendance(punches, [_employee], [nightShift], [], "BATCH-01", "tester");
+        var daily = _sut.PairAndComputeDailyAttendance(
+            punches,
+            [_dayEmployee],
+            [_standardDayShift],
+            [],
+            "BATCH-09",
+            "tester");
 
-        var nightRecord = daily.First(d => d.Date == new DateOnly(2026, 8, 10));
-        nightRecord.WorkedMinutes.Should().Be(600);
-        nightRecord.IsNightShift.Should().BeTrue();
+        // Should NOT pair across days since 16h > MaxShiftHours 14h!
+        daily.Should().HaveCount(2);
+        var aug10 = daily.First(d => d.Date == new DateOnly(2026, 8, 10));
+        var aug11 = daily.First(d => d.Date == new DateOnly(2026, 8, 11));
 
-        // Excuses next day's daytime shift (Aug 11) as post-night rest
-        var restRecord = daily.First(d => d.Date == new DateOnly(2026, 8, 11));
-        restRecord.IsExcusedPostNightRest.Should().BeTrue();
-        restRecord.IsAbsent.Should().BeFalse();
+        aug10.IsSinglePunchMissing.Should().BeTrue();
+        aug11.IsSinglePunchMissing.Should().BeTrue();
     }
 
     [Fact]
-    public void PairAndCompute_Scheduled14hNightShift_Credits840MinutesAndMultiplier()
+    public void Scenario10_NoPunchesOnWorkingDay_NoRecordCreated_NoFalsePostNightRestExcuse()
     {
-        // Abdul Rasheed scheduled for 14h night shift (18:00 to 08:00) with 1.5x multiplier
+        // No punches for this employee
+        var punches = new List<RawPunchLog>();
+
+        var daily = _sut.PairAndComputeDailyAttendance(
+            punches,
+            [_dayEmployee],
+            [_standardDayShift],
+            [],
+            "BATCH-10",
+            "tester");
+
+        daily.Should().BeEmpty();
+    }
+
+    // ==========================================
+    // NIGHT SHIFT SCENARIOS (11 to 16)
+    // ==========================================
+
+    [Fact]
+    public void Scenario11_RosterNightShift_InEvening_OutMorning_CreatesOneRecordOnStartDate()
+    {
         var rosterAssignment = new ShiftRosterAssignment
         {
             Id = Guid.NewGuid(),
-            EmployeeId = _employee.Id,
-            Date = new DateOnly(2026, 7, 29),
-            ShiftName = "Factory Night Shift (14.0h)",
-            ShiftStart = new TimeOnly(18, 0),
-            ShiftEnd = new TimeOnly(8, 0),
-            ShiftDurationMinutes = 840,
+            EmployeeId = _dayEmployee.Id,
+            Date = new DateOnly(2026, 8, 10),
+            ShiftName = "Scheduled Night Shift (10h)",
+            ShiftStart = new TimeOnly(20, 0),
+            ShiftEnd = new TimeOnly(6, 0),
+            ShiftDurationMinutes = 600,
             IsOvernightShift = true,
             PayMultiplier = 1.5m,
             ExcuseOverlappingDayShift = true,
@@ -161,144 +343,762 @@ public sealed class ShiftPairingEngineTests
 
         var punches = new List<RawPunchLog>
         {
-            new() { Id = Guid.NewGuid(), EmployeeId = _employee.Id, PunchTimestamp = new DateTime(2026, 7, 29, 18, 11, 43) },
-            new() { Id = Guid.NewGuid(), EmployeeId = _employee.Id, PunchTimestamp = new DateTime(2026, 7, 30, 8, 15, 20) }
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 10, 20, 5, 0) },
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 11, 6, 10, 0) }
         };
 
         var daily = _sut.PairAndComputeDailyAttendance(
             punches,
-            [_employee],
-            [_dayShift],
+            [_dayEmployee],
+            [_standardDayShift],
             [],
-            "BATCH-ROSTER-01",
+            "BATCH-11",
             "tester",
             [rosterAssignment]);
 
-        // Shift Date July 29
-        var nightRecord = daily.First(d => d.Date == new DateOnly(2026, 7, 29));
+        // Shift record on Aug 10
+        var nightRecord = daily.First(d => d.Date == new DateOnly(2026, 8, 10));
         nightRecord.IsNightShift.Should().BeTrue();
+        nightRecord.WorkedMinutes.Should().Be(605);
         nightRecord.ShiftPayMultiplier.Should().Be(1.5m);
         nightRecord.HasException.Should().BeFalse();
 
-        // July 30 Post-Night Rest Protection
-        var restRecord = daily.FirstOrDefault(d => d.Date == new DateOnly(2026, 7, 30));
-        restRecord.Should().NotBeNull();
-        restRecord!.IsExcusedPostNightRest.Should().BeTrue();
-        restRecord.IsAbsent.Should().BeFalse();
+        // Roster-controlled rest: engine does NOT inject synthetic record on Aug 11
+        daily.Any(d => d.Date == new DateOnly(2026, 8, 11)).Should().BeFalse();
     }
 
     [Fact]
-    public void PairAndCompute_UnscheduledNightPunch_FlagsUnscheduledException()
+    public void Scenario12_DefaultOvernightEmployee_WorkingFiveConsecutiveNights_FiveCleanRecordsNoLeakage()
     {
-        // Worker punches overnight without prior roster assignment
+        var overnightShift = new ShiftDefinition
+        {
+            Id = Guid.NewGuid(),
+            Name = "Overnight Factory Shift (10h)",
+            ShiftStart = new TimeOnly(20, 0),
+            ShiftEnd = new TimeOnly(6, 0),
+            ShiftDurationMinutes = 600,
+            GraceLateMinutes = 10,
+            GraceMode = GraceDeductionMode.DeductAllFromStart,
+            IsOvernightShift = true,
+            IsActive = true
+        };
+
+        var nightEmp = new Employee
+        {
+            Id = Guid.NewGuid(),
+            Code = "EMP-NIGHT",
+            FullName = "Tariq Mahmood",
+            Status = "Active",
+            ShiftDefinition = overnightShift
+        };
+
+        var punches = new List<RawPunchLog>();
+        // 5 consecutive nights: Aug 10, 11, 12, 13, 14
+        for (int day = 10; day <= 14; day++)
+        {
+            punches.Add(new() { EmployeeId = nightEmp.Id, PunchTimestamp = new DateTime(2026, 8, day, 20, 5, 0) });
+            punches.Add(new() { EmployeeId = nightEmp.Id, PunchTimestamp = new DateTime(2026, 8, day + 1, 6, 5, 0) });
+        }
+
+        var daily = _sut.PairAndComputeDailyAttendance(
+            punches,
+            [nightEmp],
+            [overnightShift],
+            [],
+            "BATCH-12",
+            "tester");
+
+        var nightRecords = daily.Where(d => d.WorkedMinutes > 0).ToList();
+        nightRecords.Should().HaveCount(5);
+        nightRecords.Should().OnlyContain(d => d.IsNightShift && !d.HasException && d.WorkedMinutes == 600);
+    }
+
+    [Fact]
+    public void Scenario13_NightScheduledEmployee_PunchesOnlyInDaytime_FlagsShiftMismatch()
+    {
+        var overnightShift = new ShiftDefinition
+        {
+            Id = Guid.NewGuid(),
+            Name = "Night Shift",
+            ShiftStart = new TimeOnly(20, 0),
+            ShiftEnd = new TimeOnly(6, 0),
+            ShiftDurationMinutes = 600,
+            IsOvernightShift = true,
+            IsActive = true
+        };
+
+        var nightEmp = new Employee
+        {
+            Id = Guid.NewGuid(),
+            Code = "EMP-NIGHT",
+            FullName = "Tariq Mahmood",
+            ShiftDefinition = overnightShift
+        };
+
         var punches = new List<RawPunchLog>
         {
-            new() { Id = Guid.NewGuid(), EmployeeId = _employee.Id, PunchTimestamp = new DateTime(2026, 7, 30, 18, 5, 0) },
-            new() { Id = Guid.NewGuid(), EmployeeId = _employee.Id, PunchTimestamp = new DateTime(2026, 7, 31, 8, 5, 0) }
+            new() { EmployeeId = nightEmp.Id, PunchTimestamp = new DateTime(2026, 8, 10, 8, 0, 0) },
+            new() { EmployeeId = nightEmp.Id, PunchTimestamp = new DateTime(2026, 8, 10, 18, 0, 0) }
         };
 
         var daily = _sut.PairAndComputeDailyAttendance(
             punches,
-            [_employee],
-            [_dayShift],
+            [nightEmp],
+            [overnightShift],
             [],
-            "BATCH-UNSCHEDULED",
-            "tester",
-            []); // Empty roster
+            "BATCH-13",
+            "tester");
 
-        var nightRecord = daily.First(d => d.Date == new DateOnly(2026, 7, 30));
-        nightRecord.IsNightShift.Should().BeTrue();
-        nightRecord.HasException.Should().BeTrue();
-        nightRecord.ExceptionType.Should().Be("UNSCHEDULED_NIGHT_SHIFT");
-        nightRecord.ShiftPayMultiplier.Should().BeNull(); // Held for supervisor review
+        daily.Should().HaveCount(1);
+        daily[0].HasException.Should().BeTrue();
+        daily[0].ExceptionType.Should().Be("SHIFT_MISMATCH");
     }
 
     [Fact]
-    public void PairAndCompute_ExtraHoursPunched_FlagsExtraHoursOvertimeException()
+    public void Scenario14_DayScheduledEmployee_UnscheduledFirstPunchAtNight_FlagsUnscheduledNightShift()
     {
-        // Worker scheduled for 18:00 to 06:00 (12h / 720m), punches out at 08:00 (14h / 840m)
-        var rosterAssignment = new ShiftRosterAssignment
+        var punches = new List<RawPunchLog>
+        {
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 10, 21, 0, 0) },
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 11, 7, 0, 0) }
+        };
+
+        var daily = _sut.PairAndComputeDailyAttendance(
+            punches,
+            [_dayEmployee],
+            [_standardDayShift],
+            [],
+            "BATCH-14",
+            "tester");
+
+        var record = daily.First(d => d.Date == new DateOnly(2026, 8, 10));
+        record.IsNightShift.Should().BeTrue();
+        record.HasException.Should().BeTrue();
+        record.ExceptionType.Should().Be("UNSCHEDULED_NIGHT_SHIFT");
+        record.PendingPayMultiplier.Should().Be(1.5m);
+    }
+
+    [Fact]
+    public void Scenario15_RotatingRoster_DayThenNightThenRest_BindsCorrectlyByDate()
+    {
+        var rosterNight = new ShiftRosterAssignment
         {
             Id = Guid.NewGuid(),
-            EmployeeId = _employee.Id,
-            Date = new DateOnly(2026, 8, 1),
-            ShiftName = "Special Night Shift (12.0h)",
-            ShiftStart = new TimeOnly(18, 0),
+            EmployeeId = _dayEmployee.Id,
+            Date = new DateOnly(2026, 8, 11),
+            ShiftName = "Night Shift",
+            ShiftStart = new TimeOnly(20, 0),
             ShiftEnd = new TimeOnly(6, 0),
-            ShiftDurationMinutes = 720,
+            ShiftDurationMinutes = 600,
             IsOvernightShift = true,
             PayMultiplier = 1.5m,
-            CreatedBy = "supervisor"
+            ExcuseOverlappingDayShift = true
         };
 
         var punches = new List<RawPunchLog>
         {
-            new() { Id = Guid.NewGuid(), EmployeeId = _employee.Id, PunchTimestamp = new DateTime(2026, 8, 1, 18, 0, 0) },
-            new() { Id = Guid.NewGuid(), EmployeeId = _employee.Id, PunchTimestamp = new DateTime(2026, 8, 2, 8, 0, 0) } // 14 hours total
+            // Aug 10: Day Shift
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 10, 8, 0, 0) },
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 10, 18, 0, 0) },
+            // Aug 11: Night Shift
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 11, 20, 0, 0) },
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 12, 6, 0, 0) }
+            // Aug 12: Rest day
         };
 
         var daily = _sut.PairAndComputeDailyAttendance(
             punches,
-            [_employee],
-            [_dayShift],
+            [_dayEmployee],
+            [_standardDayShift],
             [],
-            "BATCH-OT-01",
+            "BATCH-15",
             "tester",
-            [rosterAssignment]);
+            [rosterNight]);
 
-        var nightRecord = daily.First(d => d.Date == new DateOnly(2026, 8, 1));
-        nightRecord.IsNightShift.Should().BeTrue();
-        nightRecord.HasException.Should().BeTrue();
-        nightRecord.ExceptionType.Should().Be("EXTRA_HOURS_OVERTIME");
-        nightRecord.OvertimeMinutes.Should().Be(120); // 120 mins excess past scheduled 12h
+        var aug10 = daily.First(d => d.Date == new DateOnly(2026, 8, 10));
+        aug10.IsNightShift.Should().BeFalse();
+
+        var aug11 = daily.First(d => d.Date == new DateOnly(2026, 8, 11));
+        aug11.IsNightShift.Should().BeTrue();
+
+        // Roster-controlled: Aug 12 has no punches, so no synthetic phantom record is injected
+        daily.Any(d => d.Date == new DateOnly(2026, 8, 12)).Should().BeFalse();
     }
 
     [Fact]
-    public void PairAndCompute_SinglePunchWithRoster_UsesRosterStartForLateCalculation()
+    public void Scenario16_NightShiftFollowedByDayShiftSameEvening_NoPunchAssignedTwice()
     {
-        // Worker scheduled for 18:00 to 08:00 Night Shift
-        var rosterAssignment = new ShiftRosterAssignment
+        var rosterNight = new ShiftRosterAssignment
         {
             Id = Guid.NewGuid(),
-            EmployeeId = _employee.Id,
-            Date = new DateOnly(2026, 8, 11),
-            ShiftName = "Night Shift (14.0h)",
+            EmployeeId = _dayEmployee.Id,
+            Date = new DateOnly(2026, 8, 10),
+            ShiftName = "Night Shift",
+            ShiftStart = new TimeOnly(20, 0),
+            ShiftEnd = new TimeOnly(6, 0),
+            ShiftDurationMinutes = 600,
+            IsOvernightShift = true,
+            PayMultiplier = 1.5m
+        };
+
+        var punches = new List<RawPunchLog>
+        {
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 10, 20, 0, 0) },
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 11, 6, 0, 0) },
+            // Evening of Aug 11 starts another shift
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 11, 20, 0, 0) },
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 12, 6, 0, 0) }
+        };
+
+        var daily = _sut.PairAndComputeDailyAttendance(
+            punches,
+            [_dayEmployee],
+            [_standardDayShift],
+            [],
+            "BATCH-16",
+            "tester",
+            [rosterNight]);
+
+        var aug10 = daily.First(d => d.Date == new DateOnly(2026, 8, 10));
+        aug10.WorkedMinutes.Should().Be(600);
+
+        var aug11 = daily.First(d => d.Date == new DateOnly(2026, 8, 11));
+        aug11.WorkedMinutes.Should().Be(600);
+    }
+
+    // ==========================================
+    // GRACE AND SETTINGS SCENARIOS (17 to 22)
+    // ==========================================
+
+    [Fact]
+    public void Scenario17_Grace10_DeductAllFromStart_CalculatesLateMinutesCorrectly()
+    {
+        // 08:10:06 is within 10 min grace -> Late = 0
+        var p1 = new List<RawPunchLog>
+        {
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 10, 8, 10, 6) },
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 10, 18, 0, 0) }
+        };
+        var d1 = _sut.PairAndComputeDailyAttendance(p1, [_dayEmployee], [_standardDayShift], [], "B17A", "tester");
+        d1[0].LateMinutes.Should().Be(0);
+
+        // 08:11:03 breaches 10 min grace -> Late = 11
+        var p2 = new List<RawPunchLog>
+        {
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 11, 8, 11, 3) },
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 11, 18, 0, 0) }
+        };
+        var d2 = _sut.PairAndComputeDailyAttendance(p2, [_dayEmployee], [_standardDayShift], [], "B17B", "tester");
+        d2[0].LateMinutes.Should().Be(11);
+
+        // 08:13:01 breaches 10 min grace -> Late = 13
+        var p3 = new List<RawPunchLog>
+        {
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 12, 8, 13, 1) },
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 12, 18, 0, 0) }
+        };
+        var d3 = _sut.PairAndComputeDailyAttendance(p3, [_dayEmployee], [_standardDayShift], [], "B17C", "tester");
+        d3[0].LateMinutes.Should().Be(13);
+    }
+
+    [Fact]
+    public void Scenario18_Grace10_DeductExcessOnly_CalculatesExcessLateMinutes()
+    {
+        var shiftExcess = new ShiftDefinition
+        {
+            Id = Guid.NewGuid(),
+            Name = "Excess Mode Shift",
+            ShiftStart = new TimeOnly(8, 0),
+            ShiftEnd = new TimeOnly(18, 0),
+            ShiftDurationMinutes = 600,
+            GraceLateMinutes = 10,
+            GraceMode = GraceDeductionMode.DeductExcessPastGrace,
+            IsActive = true
+        };
+
+        // 08:13 -> 13 - 10 = 3 mins late
+        var punches = new List<RawPunchLog>
+        {
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 10, 8, 13, 0) },
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 10, 18, 0, 0) }
+        };
+
+        var daily = _sut.PairAndComputeDailyAttendance(punches, [_dayEmployee], [shiftExcess], [], "B18", "tester");
+        daily[0].LateMinutes.Should().Be(3);
+    }
+
+    [Fact]
+    public void Scenario19_Grace0_EveryMinutePunchedLateIsDeducted()
+    {
+        var shiftNoGrace = new ShiftDefinition
+        {
+            Id = Guid.NewGuid(),
+            Name = "Strict Zero Grace Shift",
+            ShiftStart = new TimeOnly(8, 0),
+            ShiftEnd = new TimeOnly(18, 0),
+            ShiftDurationMinutes = 600,
+            GraceLateMinutes = 0,
+            GraceMode = GraceDeductionMode.DeductAllFromStart,
+            IsActive = true
+        };
+
+        // 08:01 -> Late = 1 min
+        var punches = new List<RawPunchLog>
+        {
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 10, 8, 1, 0) },
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 10, 18, 0, 0) }
+        };
+
+        var daily = _sut.PairAndComputeDailyAttendance(punches, [_dayEmployee], [shiftNoGrace], [], "B19", "tester");
+        daily[0].LateMinutes.Should().Be(1);
+    }
+
+    [Fact]
+    public void Scenario20_ShiftGraceZeroOrNull_FallsBackToCompanyAttendanceRules()
+    {
+        var shiftWithZeroGrace = new ShiftDefinition
+        {
+            Id = Guid.NewGuid(),
+            Name = "Shift Without Custom Grace",
+            ShiftStart = new TimeOnly(8, 0),
+            ShiftEnd = new TimeOnly(18, 0),
+            ShiftDurationMinutes = 600,
+            GraceLateMinutes = null, // Should fallback to company rules
+            IsActive = true
+        };
+
+        var customRules = new AttendanceRulesDto
+        {
+            GraceLateMinutes = 15, // Company wide 15 min grace
+            GraceMode = GraceDeductionMode.DeductAllFromStart
+        };
+
+        // 08:14 is within company 15 min grace -> Late = 0
+        var punches = new List<RawPunchLog>
+        {
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 10, 8, 14, 0) },
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 10, 18, 0, 0) }
+        };
+
+        var daily = _sut.PairAndComputeDailyAttendance(
+            punches,
+            [_dayEmployee],
+            [shiftWithZeroGrace],
+            [],
+            "B20",
+            "tester",
+            rules: customRules);
+
+        daily[0].LateMinutes.Should().Be(0);
+    }
+
+    [Fact]
+    public void Scenario21_RosterShiftUsesOwnGrace_NotHardcoded15()
+    {
+        var rosterCustomGrace = new ShiftRosterAssignment
+        {
+            Id = Guid.NewGuid(),
+            EmployeeId = _dayEmployee.Id,
+            Date = new DateOnly(2026, 8, 10),
+            ShiftName = "Custom Roster Shift",
+            ShiftStart = new TimeOnly(8, 0),
+            ShiftEnd = new TimeOnly(18, 0),
+            ShiftDurationMinutes = 600,
+            GraceLateMinutes = 5, // Strict 5 minute grace for this special assignment
+            GraceMode = GraceDeductionMode.DeductAllFromStart
+        };
+
+        // 08:08 exceeds 5 min grace -> Late = 8
+        var punches = new List<RawPunchLog>
+        {
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 10, 8, 8, 0) },
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 10, 18, 0, 0) }
+        };
+
+        var daily = _sut.PairAndComputeDailyAttendance(
+            punches,
+            [_dayEmployee],
+            [_standardDayShift],
+            [],
+            "B21",
+            "tester",
+            [rosterCustomGrace]);
+
+        daily[0].LateMinutes.Should().Be(8);
+    }
+
+    [Fact]
+    public void Scenario22_RulesValidation_RejectsInvalidValues_PreservesDefaults()
+    {
+        var rules = new AttendanceRulesDto();
+
+        rules.GraceLateMinutes.Should().Be(10);
+        rules.GraceMode.Should().Be(GraceDeductionMode.DeductAllFromStart);
+        rules.DuplicateScanWindowSeconds.Should().Be(60);
+        rules.MaxShiftHours.Should().Be(14);
+        rules.OvertimeThresholdMinutes.Should().Be(15);
+        rules.MorningCutoffTime.Should().Be(new TimeOnly(12, 0));
+        rules.EveningCutoffTime.Should().Be(new TimeOnly(16, 0));
+        rules.DeviceGapThresholdPercentage.Should().Be(50.0m);
+    }
+
+    // ==========================================
+    // INVARIANT AND RESOLUTION ORDER (23)
+    // ==========================================
+
+    [Fact]
+    public void Scenario23_ResolveShiftHierarchy_RosterOverEmpShiftOverDeptShiftOverSystemDefault()
+    {
+        var deptId = Guid.NewGuid();
+        var deptShift = new ShiftDefinition
+        {
+            Id = Guid.NewGuid(),
+            DepartmentId = deptId,
+            Name = "Department Shift",
+            ShiftStart = new TimeOnly(9, 0),
+            ShiftEnd = new TimeOnly(17, 0),
+            ShiftDurationMinutes = 480,
+            IsActive = true
+        };
+
+        var empWithDept = new Employee
+        {
+            Id = Guid.NewGuid(),
+            Code = "EMP-DEPT",
+            DepartmentId = deptId
+        };
+
+        var rules = new AttendanceRulesDto();
+        var resolved = ShiftPairingEngine.ResolveShift(empWithDept, new DateOnly(2026, 8, 10), [], [deptShift], rules);
+
+        resolved.Name.Should().Be("Department Shift");
+        resolved.ShiftStart.Should().Be(new TimeOnly(9, 0));
+    }
+
+    // ==========================================
+    // REAL WORLD DATA REGRESSION TESTS (24 & 25)
+    // ==========================================
+
+    [Fact]
+    public void Scenario24_RealWorldAttlogRegression_NavaidShaikh_16Clean_4SinglePunches_0NightShifts()
+    {
+        var punches = AttlogAugust2026Fixtures.GetNavaidShaikhPunches(_dayEmployee.Id);
+
+        var daily = _sut.PairAndComputeDailyAttendance(
+            punches,
+            [_dayEmployee],
+            [_standardDayShift],
+            [],
+            "BATCH-NAVAID-AUG2026",
+            "tester");
+
+        // Verify total attendance days recorded: exactly 20 distinct days punched
+        daily.Should().HaveCount(20);
+
+        // Verify 0 false night shifts! (Bug regression)
+        daily.Should().OnlyContain(d => !d.IsNightShift);
+
+        // Verify 4 single-punch days: Aug 3, 4, 27, 31
+        var singlePunchDays = daily.Where(d => d.IsSinglePunchMissing).ToList();
+        singlePunchDays.Should().HaveCount(4);
+
+        var aug3 = singlePunchDays.First(d => d.Date == new DateOnly(2026, 8, 3));
+        aug3.ExceptionType.Should().Be("MISSING_CHECKIN");
+        aug3.LateMinutes.Should().Be(0);
+
+        var aug4 = singlePunchDays.First(d => d.Date == new DateOnly(2026, 8, 4));
+        aug4.ExceptionType.Should().Be("MISSING_CHECKIN");
+        aug4.LateMinutes.Should().Be(0);
+
+        var aug27 = singlePunchDays.First(d => d.Date == new DateOnly(2026, 8, 27));
+        aug27.ExceptionType.Should().Be("MISSING_CHECKOUT");
+
+        var aug31 = singlePunchDays.First(d => d.Date == new DateOnly(2026, 8, 31));
+        aug31.ExceptionType.Should().Be("MISSING_CHECKOUT");
+
+        // Verify 16 clean days
+        var cleanDays = daily.Where(d => !d.HasException).ToList();
+        cleanDays.Should().HaveCount(16);
+
+        // Verify total late minutes is exactly 13 minutes (Aug 15 punch at 08:13:17)
+        daily.Sum(d => d.LateMinutes).Should().Be(13);
+    }
+
+    [Fact]
+    public void Scenario25_RealWorldAttlogRegression_AbdulRasheed_16Clean_5SinglePunches_0NightShifts()
+    {
+        var rasheed = new Employee
+        {
+            Id = Guid.NewGuid(),
+            Code = "EMP-025",
+            FullName = "Abdul Rasheed",
+            BiometricDeviceId = "25",
+            Status = "Active"
+        };
+
+        var punches = AttlogAugust2026Fixtures.GetAbdulRasheedPunches(rasheed.Id);
+
+        var daily = _sut.PairAndComputeDailyAttendance(
+            punches,
+            [rasheed],
+            [_standardDayShift],
+            [],
+            "BATCH-RASHEED-AUG2026",
+            "tester");
+
+        // Verify total attendance days: exactly 21 days
+        daily.Should().HaveCount(21);
+
+        // Verify 0 false night shifts! (Bug regression)
+        daily.Should().OnlyContain(d => !d.IsNightShift);
+
+        // Verify 5 single-punch days: Aug 3, 4, 5, 27, 31
+        var singlePunchDays = daily.Where(d => d.IsSinglePunchMissing).ToList();
+        singlePunchDays.Should().HaveCount(5);
+
+        var aug3 = singlePunchDays.First(d => d.Date == new DateOnly(2026, 8, 3));
+        aug3.ExceptionType.Should().Be("MISSING_CHECKIN");
+        aug3.LateMinutes.Should().Be(0);
+
+        var aug4 = singlePunchDays.First(d => d.Date == new DateOnly(2026, 8, 4));
+        aug4.ExceptionType.Should().Be("MISSING_CHECKIN");
+        aug4.LateMinutes.Should().Be(0);
+
+        var aug5 = singlePunchDays.First(d => d.Date == new DateOnly(2026, 8, 5));
+        aug5.ExceptionType.Should().Be("MISSING_CHECKIN");
+        aug5.LateMinutes.Should().Be(0);
+
+        var aug27 = singlePunchDays.First(d => d.Date == new DateOnly(2026, 8, 27));
+        aug27.ExceptionType.Should().Be("MISSING_CHECKOUT");
+
+        var aug31 = singlePunchDays.First(d => d.Date == new DateOnly(2026, 8, 31));
+        aug31.ExceptionType.Should().Be("MISSING_CHECKOUT");
+
+        // Verify 16 clean days
+        var cleanDays = daily.Where(d => !d.HasException).ToList();
+        cleanDays.Should().HaveCount(16);
+
+        // Verify total late minutes is exactly 24 minutes (Aug 12: 13 mins + Aug 19: 11 mins)
+        daily.Sum(d => d.LateMinutes).Should().Be(24);
+    }
+
+    [Fact]
+    public void Continuous24HourCycle_NightShiftAndDay2Gate_ProcessedCleanlyWithoutSyntheticCollision()
+    {
+        var rosterNight = new ShiftRosterAssignment
+        {
+            Id = Guid.NewGuid(),
+            EmployeeId = _dayEmployee.Id,
+            Date = new DateOnly(2026, 11, 10),
+            ShiftName = "Night Extra Duty",
             ShiftStart = new TimeOnly(18, 0),
             ShiftEnd = new TimeOnly(8, 0),
             ShiftDurationMinutes = 840,
             IsOvernightShift = true,
             PayMultiplier = 1.5m,
-            ExcuseOverlappingDayShift = true,
-            CreatedBy = "supervisor"
+            ExcuseOverlappingDayShift = false
         };
 
-        // Only 1 punch at 18:10 (missing checkout)
         var punches = new List<RawPunchLog>
         {
-            new() { Id = Guid.NewGuid(), EmployeeId = _employee.Id, PunchTimestamp = new DateTime(2026, 8, 11, 18, 10, 0) }
+            // Night shift punches: In at 18:00 Nov 10, Out at 08:00 Nov 11
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 11, 10, 18, 0, 0) },
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 11, 11, 8, 0, 0) },
+            // Day 2 Attendance Gate: In at 08:05 Nov 11, Out at 12:00 Nov 11 (4 hours)
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 11, 11, 8, 5, 0) },
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 11, 11, 12, 0, 0) }
         };
 
         var daily = _sut.PairAndComputeDailyAttendance(
             punches,
-            [_employee],
-            [_dayShift], // Baseline day shift starts at 08:00
+            [_dayEmployee],
+            [_standardDayShift],
             [],
-            "BATCH-SINGLE-ROSTER",
+            "BATCH-24H",
             "tester",
-            [rosterAssignment]);
+            [rosterNight]);
+
+        // Nov 10 night shift: paired cleanly across midnight
+        var nov10 = daily.First(d => d.Date == new DateOnly(2026, 11, 10));
+        nov10.IsNightShift.Should().BeTrue();
+        nov10.WorkedMinutes.Should().Be(840);
+        nov10.ShiftPayMultiplier.Should().Be(1.5m);
+
+        // Nov 11 Day 2 Attendance Gate: 4 hours worked, marks employee as Present (no phantom collision!)
+        var nov11 = daily.First(d => d.Date == new DateOnly(2026, 11, 11));
+        nov11.WorkedMinutes.Should().Be(235); // 08:05 to 12:00
+        nov11.IsAbsent.Should().BeFalse();
+        nov11.IsBaseWageApproved.Should().BeTrue();
+        nov11.IsExcusedPostNightRest.Should().BeFalse();
+    }
+
+    [Fact]
+    public void Continuous24HourCycle_FullSixPunchSequence_CalculatesBasePlusNightOvertimeWithoutStranding()
+    {
+        // Full continuous 24h+ cycle:
+        // Day 1 (Nov 10): 08:00 In, 18:00 Out (10h standard day shift)
+        // Night 1 (Nov 10): 18:05 In, 08:00 Nov 11 Out (13h 55m night overtime)
+        // Day 2 (Nov 11): 08:05 In, 12:00 Out (4h gate, marks Present)
+        var punches = new List<RawPunchLog>
+        {
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 11, 10, 8, 0, 0) },
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 11, 10, 18, 0, 0) },
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 11, 10, 18, 5, 0) },
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 11, 11, 8, 0, 0) },
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 11, 11, 8, 5, 0) },
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 11, 11, 12, 0, 0) }
+        };
+
+        var daily = _sut.PairAndComputeDailyAttendance(
+            punches,
+            [_dayEmployee],
+            [_standardDayShift],
+            [],
+            "BATCH-24H-FULL",
+            "tester");
 
         daily.Should().HaveCount(2);
-        var record = daily.First(d => d.Date == new DateOnly(2026, 8, 11));
-        record.HasException.Should().BeTrue();
-        record.IsSinglePunchMissing.Should().BeTrue();
-        record.IsNightShift.Should().BeTrue();
-        record.ShiftPayMultiplier.Should().Be(1.5m);
-        // Crucial test: LateMinutes must be 0 (18:10 is within 15m grace of 18:00), NOT 610 minutes!
-        record.LateMinutes.Should().Be(0);
 
-        // Crucial test 2: Next day is protected as excused post-night rest day
-        var restDay = daily.First(d => d.Date == new DateOnly(2026, 8, 12));
-        restDay.IsExcusedPostNightRest.Should().BeTrue();
+        var nov10 = daily.First(d => d.Date == new DateOnly(2026, 11, 10));
+        nov10.TotalPunches.Should().Be(4);
+        nov10.FirstPunchIn.Should().Be(new TimeOnly(8, 0));
+        nov10.LastPunchOut.Should().Be(new TimeOnly(8, 0));
+        nov10.WorkedMinutes.Should().Be(1435); // 600m day + 835m night session
+        nov10.OvertimeMinutes.Should().Be(835); // 13h 55m extra night overtime
+        nov10.IsNightShift.Should().BeTrue();
+        nov10.LateMinutes.Should().Be(0);
+        nov10.EarlyLeaveMinutes.Should().Be(0); // Next morning 08:00 punch must NOT cause 600 early leave mins
+
+        var nov11 = daily.First(d => d.Date == new DateOnly(2026, 11, 11));
+        nov11.TotalPunches.Should().Be(2);
+        nov11.FirstPunchIn.Should().Be(new TimeOnly(8, 5));
+        nov11.LastPunchOut.Should().Be(new TimeOnly(12, 0));
+        nov11.WorkedMinutes.Should().Be(235);
+        nov11.IsAbsent.Should().BeFalse();
+        nov11.IsBaseWageApproved.Should().BeTrue();
+        nov11.IsExcusedPostNightRest.Should().BeFalse();
+    }
+
+    [Fact]
+    public void ThreeShiftRotationalFactory_MorningAfternoonNight_PairedAccuratelyWithoutCrossShiftLeakage()
+    {
+        var morningEmp = new Employee { Id = Guid.NewGuid(), Code = "EMP-M", FullName = "Morning Worker" };
+        var afternoonEmp = new Employee { Id = Guid.NewGuid(), Code = "EMP-A", FullName = "Afternoon Worker" };
+        var nightEmp = new Employee { Id = Guid.NewGuid(), Code = "EMP-N", FullName = "Night Worker" };
+
+        var morningShift = new ShiftDefinition
+        {
+            Id = Guid.NewGuid(),
+            Name = "Morning Shift (6-14)",
+            ShiftStart = new TimeOnly(6, 0),
+            ShiftEnd = new TimeOnly(14, 0),
+            ShiftDurationMinutes = 480,
+            GraceLateMinutes = 10,
+            EarlyArrivalMarginMinutes = 120,
+            MaxOvertimeMarginMinutes = 360,
+            IsActive = true
+        };
+
+        var afternoonShift = new ShiftDefinition
+        {
+            Id = Guid.NewGuid(),
+            Name = "Afternoon Shift (14-22)",
+            ShiftStart = new TimeOnly(14, 0),
+            ShiftEnd = new TimeOnly(22, 0),
+            ShiftDurationMinutes = 480,
+            GraceLateMinutes = 10,
+            EarlyArrivalMarginMinutes = 120,
+            MaxOvertimeMarginMinutes = 360,
+            IsActive = true
+        };
+
+        var nightShift = new ShiftDefinition
+        {
+            Id = Guid.NewGuid(),
+            Name = "Night Shift (22-6)",
+            ShiftStart = new TimeOnly(22, 0),
+            ShiftEnd = new TimeOnly(6, 0),
+            ShiftDurationMinutes = 480,
+            GraceLateMinutes = 10,
+            IsOvernightShift = true,
+            EarlyArrivalMarginMinutes = 120,
+            MaxOvertimeMarginMinutes = 360,
+            IsActive = true
+        };
+
+        morningEmp.ShiftDefinition = morningShift;
+        afternoonEmp.ShiftDefinition = afternoonShift;
+        nightEmp.ShiftDefinition = nightShift;
+
+        var punches = new List<RawPunchLog>
+        {
+            // Morning: In 05:55, Out 14:05 (10m overtime)
+            new() { EmployeeId = morningEmp.Id, PunchTimestamp = new DateTime(2026, 11, 10, 5, 55, 0) },
+            new() { EmployeeId = morningEmp.Id, PunchTimestamp = new DateTime(2026, 11, 10, 14, 5, 0) },
+
+            // Afternoon: In 13:58, Out 22:02
+            new() { EmployeeId = afternoonEmp.Id, PunchTimestamp = new DateTime(2026, 11, 10, 13, 58, 0) },
+            new() { EmployeeId = afternoonEmp.Id, PunchTimestamp = new DateTime(2026, 11, 10, 22, 2, 0) },
+
+            // Night: In 21:55 Nov 10, Out 06:10 Nov 11 (15m overtime)
+            new() { EmployeeId = nightEmp.Id, PunchTimestamp = new DateTime(2026, 11, 10, 21, 55, 0) },
+            new() { EmployeeId = nightEmp.Id, PunchTimestamp = new DateTime(2026, 11, 11, 6, 10, 0) }
+        };
+
+        var daily = _sut.PairAndComputeDailyAttendance(
+            punches,
+            [morningEmp, afternoonEmp, nightEmp],
+            [morningShift, afternoonShift, nightShift],
+            [],
+            "BATCH-3SHIFT",
+            "tester");
+
+        daily.Should().HaveCount(3);
+
+        var mRecord = daily.First(d => d.EmployeeId == morningEmp.Id);
+        mRecord.Date.Should().Be(new DateOnly(2026, 11, 10));
+        mRecord.WorkedMinutes.Should().Be(490);
+        mRecord.LateMinutes.Should().Be(0);
+        mRecord.IsNightShift.Should().BeFalse();
+
+        var aRecord = daily.First(d => d.EmployeeId == afternoonEmp.Id);
+        aRecord.Date.Should().Be(new DateOnly(2026, 11, 10));
+        aRecord.WorkedMinutes.Should().Be(484);
+        aRecord.LateMinutes.Should().Be(0);
+        aRecord.IsNightShift.Should().BeFalse();
+
+        var nRecord = daily.First(d => d.EmployeeId == nightEmp.Id);
+        nRecord.Date.Should().Be(new DateOnly(2026, 11, 10)); // Bound to shift start date
+        nRecord.WorkedMinutes.Should().Be(495);
+        nRecord.LateMinutes.Should().Be(0);
+        nRecord.IsNightShift.Should().BeTrue();
+    }
+
+    [Fact]
+    public void EarlyArrivalWithinConfiguredMargin_TaggedAsCheckinWithoutFalseLateOrStranding()
+    {
+        // Shift 08:00 - 18:00. Employee punches in at 06:30 (90 mins early, within 120m margin)
+        var punches = new List<RawPunchLog>
+        {
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 11, 10, 6, 30, 0) },
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 11, 10, 18, 0, 0) }
+        };
+
+        var daily = _sut.PairAndComputeDailyAttendance(
+            punches,
+            [_dayEmployee],
+            [_standardDayShift],
+            [],
+            "BATCH-EARLY",
+            "tester");
+
+        daily.Should().HaveCount(1);
+        var rec = daily[0];
+        rec.Date.Should().Be(new DateOnly(2026, 11, 10));
+        rec.FirstPunchIn.Should().Be(new TimeOnly(6, 30));
+        rec.LastPunchOut.Should().Be(new TimeOnly(18, 0));
+        rec.LateMinutes.Should().Be(0); // Arriving early must NEVER produce late minutes!
+        rec.WorkedMinutes.Should().Be(690);
+        rec.OvertimeMinutes.Should().Be(90);
     }
 }
-

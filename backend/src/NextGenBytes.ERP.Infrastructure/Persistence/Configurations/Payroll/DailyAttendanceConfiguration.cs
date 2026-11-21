@@ -32,6 +32,25 @@ public sealed class DailyAttendanceConfiguration : IEntityTypeConfiguration<Dail
         builder.Property(x => x.PendingPayMultiplier)
             .HasPrecision(4, 2);
 
+        // Rate-Aware Overtime Configuration
+        builder.Property(x => x.OvertimeRateType)
+            .HasMaxLength(50);
+
+        builder.Property(x => x.OvertimeMultiplierSnapshot)
+            .HasPrecision(4, 2);
+
+        builder.Property(x => x.OvertimeHourlyRateSnapshot)
+            .HasPrecision(18, 4);
+
+        builder.Property(x => x.OvertimeCalculatedAmount)
+            .HasPrecision(18, 2);
+
+        builder.HasOne(x => x.AppliedOvertimePolicy)
+            .WithMany()
+            .HasForeignKey(x => x.AppliedOvertimePolicyId)
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.SetNull);
+
         builder.Property(x => x.ImportBatchId)
             .HasMaxLength(50);
 
