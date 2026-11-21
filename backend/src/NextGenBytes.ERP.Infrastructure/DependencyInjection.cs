@@ -80,9 +80,19 @@ public static class DependencyInjection
         services.AddScoped<IPayrollRunService, PayrollRunService>();
         services.AddScoped<IDatFileParser, DatFileParser>();
         services.AddScoped<IShiftPairingEngine, ShiftPairingEngine>();
+        services.AddScoped<IAttendanceRulesProvider, AttendanceRulesProvider>();
         services.AddScoped<IBiometricAttendanceService, BiometricAttendanceService>();
         services.AddScoped<IShiftService, ShiftService>();
         services.AddScoped<IShiftRosterService, ShiftRosterService>();
+        services.AddScoped<IOvertimePolicyService, OvertimePolicyService>();
+        services.AddScoped<IOvertimeCalculationEngine, OvertimeCalculationEngine>();
+        services.AddScoped<IOvertimeApprovalService, OvertimeApprovalService>();
+        services.AddScoped<IMonthlyOvertimeAdjustmentService, MonthlyOvertimeAdjustmentService>();
+
+        // ZKTeco Real-Time Biometric Services
+        services.AddSingleton<IZkDeviceClient, ZkDeviceClient>();
+        services.AddScoped<IZkRealtimeIngestionService, ZkRealtimeIngestionService>();
+        services.AddHostedService<ZkRealtimeWorker>();
 
         return services;
     }

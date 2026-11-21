@@ -200,37 +200,37 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                     b.HasData(
                         new
                         {
-                            Id = new Guid("d4e5f6a7-b8c9-0123-def1-234567890123"),
+                            Id = new Guid("a1b2c3d4-e5f6-7890-abcd-ef1234567890"),
                             Description = "View orders",
                             Name = "Orders.View"
                         },
                         new
                         {
-                            Id = new Guid("e5f6a7b8-c9d0-1234-ef12-345678901234"),
+                            Id = new Guid("b2c3d4e5-f6a7-8901-bcde-f12345678901"),
                             Description = "Edit orders",
                             Name = "Orders.Edit"
                         },
                         new
                         {
-                            Id = new Guid("f6a7b8c9-d0e1-2345-f123-456789012345"),
+                            Id = new Guid("c3d4e5f6-a7b8-9012-cdef-123456789012"),
                             Description = "Delete orders",
                             Name = "Orders.Delete"
                         },
                         new
                         {
-                            Id = new Guid("a7b8c9d0-e1f2-3456-ab23-456789012345"),
+                            Id = new Guid("d4e5f6a7-b8c9-0123-de01-234567890123"),
                             Description = "View users",
                             Name = "Users.View"
                         },
                         new
                         {
-                            Id = new Guid("b8c9d0e1-f2a3-4567-bc34-567890123456"),
+                            Id = new Guid("e5f6a7b8-c9d0-1234-ef12-345678901234"),
                             Description = "Edit users",
                             Name = "Users.Edit"
                         },
                         new
                         {
-                            Id = new Guid("c9d0e1f2-a3b4-5678-cd45-678901234567"),
+                            Id = new Guid("f6a7b8c9-d0e1-2345-fa23-456789012345"),
                             Description = "Delete users",
                             Name = "Users.Delete"
                         },
@@ -299,6 +299,42 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                             Id = new Guid("a1b2c3d4-e5f6-7890-0000-000000000008"),
                             Description = "Delete customers",
                             Name = "Customer.Delete"
+                        },
+                        new
+                        {
+                            Id = new Guid("a1b2c3d4-e5f6-7890-0000-000000000009"),
+                            Description = "Override and manually correct attendance records",
+                            Name = "Attendance.Override"
+                        },
+                        new
+                        {
+                            Id = new Guid("a1b2c3d4-e5f6-7890-0000-000000000010"),
+                            Description = "View overtime policies and assignments",
+                            Name = "OvertimePolicy.View"
+                        },
+                        new
+                        {
+                            Id = new Guid("a1b2c3d4-e5f6-7890-0000-000000000011"),
+                            Description = "Create, edit and assign overtime policies",
+                            Name = "OvertimePolicy.Manage"
+                        },
+                        new
+                        {
+                            Id = new Guid("a1b2c3d4-e5f6-7890-0000-000000000012"),
+                            Description = "View overtime requests and queues",
+                            Name = "OvertimeRequest.View"
+                        },
+                        new
+                        {
+                            Id = new Guid("a1b2c3d4-e5f6-7890-0000-000000000013"),
+                            Description = "Approve or reject overtime requests",
+                            Name = "OvertimeRequest.Approve"
+                        },
+                        new
+                        {
+                            Id = new Guid("a1b2c3d4-e5f6-7890-0000-000000000014"),
+                            Description = "Create and approve monthly overtime adjustments",
+                            Name = "OvertimeAdjustment.Manage"
                         });
                 });
 
@@ -373,173 +409,243 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                     b.HasData(
                         new
                         {
-                            RoleId = new Guid("a1b2c3d4-e5f6-7890-abcd-ef1234567890"),
-                            PermissionId = new Guid("d4e5f6a7-b8c9-0123-def1-234567890123")
+                            RoleId = new Guid("c1a2b3c4-d5e6-7890-abcd-ef1234567890"),
+                            PermissionId = new Guid("a1b2c3d4-e5f6-7890-abcd-ef1234567890")
                         },
                         new
                         {
-                            RoleId = new Guid("a1b2c3d4-e5f6-7890-abcd-ef1234567890"),
+                            RoleId = new Guid("c1a2b3c4-d5e6-7890-abcd-ef1234567890"),
+                            PermissionId = new Guid("b2c3d4e5-f6a7-8901-bcde-f12345678901")
+                        },
+                        new
+                        {
+                            RoleId = new Guid("c1a2b3c4-d5e6-7890-abcd-ef1234567890"),
+                            PermissionId = new Guid("c3d4e5f6-a7b8-9012-cdef-123456789012")
+                        },
+                        new
+                        {
+                            RoleId = new Guid("c1a2b3c4-d5e6-7890-abcd-ef1234567890"),
+                            PermissionId = new Guid("d4e5f6a7-b8c9-0123-de01-234567890123")
+                        },
+                        new
+                        {
+                            RoleId = new Guid("c1a2b3c4-d5e6-7890-abcd-ef1234567890"),
                             PermissionId = new Guid("e5f6a7b8-c9d0-1234-ef12-345678901234")
                         },
                         new
                         {
-                            RoleId = new Guid("a1b2c3d4-e5f6-7890-abcd-ef1234567890"),
-                            PermissionId = new Guid("f6a7b8c9-d0e1-2345-f123-456789012345")
+                            RoleId = new Guid("c1a2b3c4-d5e6-7890-abcd-ef1234567890"),
+                            PermissionId = new Guid("f6a7b8c9-d0e1-2345-fa23-456789012345")
                         },
                         new
                         {
-                            RoleId = new Guid("a1b2c3d4-e5f6-7890-abcd-ef1234567890"),
-                            PermissionId = new Guid("a7b8c9d0-e1f2-3456-ab23-456789012345")
-                        },
-                        new
-                        {
-                            RoleId = new Guid("a1b2c3d4-e5f6-7890-abcd-ef1234567890"),
-                            PermissionId = new Guid("b8c9d0e1-f2a3-4567-bc34-567890123456")
-                        },
-                        new
-                        {
-                            RoleId = new Guid("a1b2c3d4-e5f6-7890-abcd-ef1234567890"),
-                            PermissionId = new Guid("c9d0e1f2-a3b4-5678-cd45-678901234567")
-                        },
-                        new
-                        {
-                            RoleId = new Guid("a1b2c3d4-e5f6-7890-abcd-ef1234567890"),
+                            RoleId = new Guid("c1a2b3c4-d5e6-7890-abcd-ef1234567890"),
                             PermissionId = new Guid("d0e1f2a3-b4c5-6789-de56-789012345678")
                         },
                         new
                         {
-                            RoleId = new Guid("a1b2c3d4-e5f6-7890-abcd-ef1234567890"),
+                            RoleId = new Guid("c1a2b3c4-d5e6-7890-abcd-ef1234567890"),
                             PermissionId = new Guid("e1f2a3b4-c5d6-7890-ef12-345678901234")
                         },
                         new
                         {
-                            RoleId = new Guid("a1b2c3d4-e5f6-7890-abcd-ef1234567890"),
+                            RoleId = new Guid("c1a2b3c4-d5e6-7890-abcd-ef1234567890"),
                             PermissionId = new Guid("f2a3b4c5-d6e7-8901-f123-456789012345")
                         },
                         new
                         {
-                            RoleId = new Guid("a1b2c3d4-e5f6-7890-abcd-ef1234567890"),
+                            RoleId = new Guid("c1a2b3c4-d5e6-7890-abcd-ef1234567890"),
                             PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000001")
                         },
                         new
                         {
-                            RoleId = new Guid("a1b2c3d4-e5f6-7890-abcd-ef1234567890"),
+                            RoleId = new Guid("c1a2b3c4-d5e6-7890-abcd-ef1234567890"),
                             PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000002")
                         },
                         new
                         {
-                            RoleId = new Guid("a1b2c3d4-e5f6-7890-abcd-ef1234567890"),
+                            RoleId = new Guid("c1a2b3c4-d5e6-7890-abcd-ef1234567890"),
                             PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000003")
                         },
                         new
                         {
-                            RoleId = new Guid("a1b2c3d4-e5f6-7890-abcd-ef1234567890"),
+                            RoleId = new Guid("c1a2b3c4-d5e6-7890-abcd-ef1234567890"),
                             PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000004")
                         },
                         new
                         {
-                            RoleId = new Guid("a1b2c3d4-e5f6-7890-abcd-ef1234567890"),
+                            RoleId = new Guid("c1a2b3c4-d5e6-7890-abcd-ef1234567890"),
                             PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000005")
                         },
                         new
                         {
-                            RoleId = new Guid("a1b2c3d4-e5f6-7890-abcd-ef1234567890"),
+                            RoleId = new Guid("c1a2b3c4-d5e6-7890-abcd-ef1234567890"),
                             PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000006")
                         },
                         new
                         {
-                            RoleId = new Guid("a1b2c3d4-e5f6-7890-abcd-ef1234567890"),
+                            RoleId = new Guid("c1a2b3c4-d5e6-7890-abcd-ef1234567890"),
                             PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000007")
                         },
                         new
                         {
-                            RoleId = new Guid("a1b2c3d4-e5f6-7890-abcd-ef1234567890"),
+                            RoleId = new Guid("c1a2b3c4-d5e6-7890-abcd-ef1234567890"),
                             PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000008")
                         },
                         new
                         {
-                            RoleId = new Guid("b2c3d4e5-f6a7-8901-bcde-f12345678901"),
-                            PermissionId = new Guid("d4e5f6a7-b8c9-0123-def1-234567890123")
+                            RoleId = new Guid("c1a2b3c4-d5e6-7890-abcd-ef1234567890"),
+                            PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000009")
                         },
                         new
                         {
-                            RoleId = new Guid("b2c3d4e5-f6a7-8901-bcde-f12345678901"),
+                            RoleId = new Guid("c1a2b3c4-d5e6-7890-abcd-ef1234567890"),
+                            PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000010")
+                        },
+                        new
+                        {
+                            RoleId = new Guid("c1a2b3c4-d5e6-7890-abcd-ef1234567890"),
+                            PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000011")
+                        },
+                        new
+                        {
+                            RoleId = new Guid("c1a2b3c4-d5e6-7890-abcd-ef1234567890"),
+                            PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000012")
+                        },
+                        new
+                        {
+                            RoleId = new Guid("c1a2b3c4-d5e6-7890-abcd-ef1234567890"),
+                            PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000013")
+                        },
+                        new
+                        {
+                            RoleId = new Guid("c1a2b3c4-d5e6-7890-abcd-ef1234567890"),
+                            PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000014")
+                        },
+                        new
+                        {
+                            RoleId = new Guid("d2b3c4d5-e6f7-8901-bcde-f12345678901"),
+                            PermissionId = new Guid("a1b2c3d4-e5f6-7890-abcd-ef1234567890")
+                        },
+                        new
+                        {
+                            RoleId = new Guid("d2b3c4d5-e6f7-8901-bcde-f12345678901"),
+                            PermissionId = new Guid("b2c3d4e5-f6a7-8901-bcde-f12345678901")
+                        },
+                        new
+                        {
+                            RoleId = new Guid("d2b3c4d5-e6f7-8901-bcde-f12345678901"),
+                            PermissionId = new Guid("d4e5f6a7-b8c9-0123-de01-234567890123")
+                        },
+                        new
+                        {
+                            RoleId = new Guid("d2b3c4d5-e6f7-8901-bcde-f12345678901"),
                             PermissionId = new Guid("e5f6a7b8-c9d0-1234-ef12-345678901234")
                         },
                         new
                         {
-                            RoleId = new Guid("b2c3d4e5-f6a7-8901-bcde-f12345678901"),
-                            PermissionId = new Guid("a7b8c9d0-e1f2-3456-ab23-456789012345")
-                        },
-                        new
-                        {
-                            RoleId = new Guid("b2c3d4e5-f6a7-8901-bcde-f12345678901"),
-                            PermissionId = new Guid("b8c9d0e1-f2a3-4567-bc34-567890123456")
-                        },
-                        new
-                        {
-                            RoleId = new Guid("b2c3d4e5-f6a7-8901-bcde-f12345678901"),
+                            RoleId = new Guid("d2b3c4d5-e6f7-8901-bcde-f12345678901"),
                             PermissionId = new Guid("e1f2a3b4-c5d6-7890-ef12-345678901234")
                         },
                         new
                         {
-                            RoleId = new Guid("b2c3d4e5-f6a7-8901-bcde-f12345678901"),
+                            RoleId = new Guid("d2b3c4d5-e6f7-8901-bcde-f12345678901"),
                             PermissionId = new Guid("f2a3b4c5-d6e7-8901-f123-456789012345")
                         },
                         new
                         {
-                            RoleId = new Guid("b2c3d4e5-f6a7-8901-bcde-f12345678901"),
+                            RoleId = new Guid("d2b3c4d5-e6f7-8901-bcde-f12345678901"),
                             PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000001")
                         },
                         new
                         {
-                            RoleId = new Guid("b2c3d4e5-f6a7-8901-bcde-f12345678901"),
+                            RoleId = new Guid("d2b3c4d5-e6f7-8901-bcde-f12345678901"),
                             PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000002")
                         },
                         new
                         {
-                            RoleId = new Guid("b2c3d4e5-f6a7-8901-bcde-f12345678901"),
+                            RoleId = new Guid("d2b3c4d5-e6f7-8901-bcde-f12345678901"),
                             PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000003")
                         },
                         new
                         {
-                            RoleId = new Guid("b2c3d4e5-f6a7-8901-bcde-f12345678901"),
+                            RoleId = new Guid("d2b3c4d5-e6f7-8901-bcde-f12345678901"),
                             PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000005")
                         },
                         new
                         {
-                            RoleId = new Guid("b2c3d4e5-f6a7-8901-bcde-f12345678901"),
+                            RoleId = new Guid("d2b3c4d5-e6f7-8901-bcde-f12345678901"),
                             PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000006")
                         },
                         new
                         {
-                            RoleId = new Guid("b2c3d4e5-f6a7-8901-bcde-f12345678901"),
+                            RoleId = new Guid("d2b3c4d5-e6f7-8901-bcde-f12345678901"),
                             PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000007")
                         },
                         new
                         {
-                            RoleId = new Guid("c3d4e5f6-a7b8-9012-cdef-123456789012"),
-                            PermissionId = new Guid("d4e5f6a7-b8c9-0123-def1-234567890123")
+                            RoleId = new Guid("d2b3c4d5-e6f7-8901-bcde-f12345678901"),
+                            PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000009")
                         },
                         new
                         {
-                            RoleId = new Guid("c3d4e5f6-a7b8-9012-cdef-123456789012"),
-                            PermissionId = new Guid("a7b8c9d0-e1f2-3456-ab23-456789012345")
+                            RoleId = new Guid("d2b3c4d5-e6f7-8901-bcde-f12345678901"),
+                            PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000010")
                         },
                         new
                         {
-                            RoleId = new Guid("c3d4e5f6-a7b8-9012-cdef-123456789012"),
+                            RoleId = new Guid("d2b3c4d5-e6f7-8901-bcde-f12345678901"),
+                            PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000011")
+                        },
+                        new
+                        {
+                            RoleId = new Guid("d2b3c4d5-e6f7-8901-bcde-f12345678901"),
+                            PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000012")
+                        },
+                        new
+                        {
+                            RoleId = new Guid("d2b3c4d5-e6f7-8901-bcde-f12345678901"),
+                            PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000013")
+                        },
+                        new
+                        {
+                            RoleId = new Guid("d2b3c4d5-e6f7-8901-bcde-f12345678901"),
+                            PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000014")
+                        },
+                        new
+                        {
+                            RoleId = new Guid("e3c4d5e6-f7a8-9012-cdef-123456789012"),
+                            PermissionId = new Guid("a1b2c3d4-e5f6-7890-abcd-ef1234567890")
+                        },
+                        new
+                        {
+                            RoleId = new Guid("e3c4d5e6-f7a8-9012-cdef-123456789012"),
+                            PermissionId = new Guid("d4e5f6a7-b8c9-0123-de01-234567890123")
+                        },
+                        new
+                        {
+                            RoleId = new Guid("e3c4d5e6-f7a8-9012-cdef-123456789012"),
                             PermissionId = new Guid("e1f2a3b4-c5d6-7890-ef12-345678901234")
                         },
                         new
                         {
-                            RoleId = new Guid("c3d4e5f6-a7b8-9012-cdef-123456789012"),
+                            RoleId = new Guid("e3c4d5e6-f7a8-9012-cdef-123456789012"),
                             PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000001")
                         },
                         new
                         {
-                            RoleId = new Guid("c3d4e5f6-a7b8-9012-cdef-123456789012"),
+                            RoleId = new Guid("e3c4d5e6-f7a8-9012-cdef-123456789012"),
                             PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000005")
+                        },
+                        new
+                        {
+                            RoleId = new Guid("e3c4d5e6-f7a8-9012-cdef-123456789012"),
+                            PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000010")
+                        },
+                        new
+                        {
+                            RoleId = new Guid("e3c4d5e6-f7a8-9012-cdef-123456789012"),
+                            PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000012")
                         });
                 });
 
@@ -723,6 +829,9 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                         .HasMaxLength(256)
                         .HasColumnType("nvarchar(256)");
 
+                    b.Property<Guid?>("OvertimePolicyId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -741,6 +850,8 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
 
                     b.HasIndex("Code")
                         .IsUnique();
+
+                    b.HasIndex("OvertimePolicyId");
 
                     b.ToTable("Departments", (string)null);
                 });
@@ -1476,6 +1587,17 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                         .HasColumnType("decimal(5,2)")
                         .HasDefaultValue(0m);
 
+                    b.Property<decimal>("ApprovedAdjustmentsOvertimeAmount")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<int>("ApprovedAdjustmentsOvertimeMinutes")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
                     b.Property<DateTime>("CreatedAt")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("datetime2")
@@ -1495,8 +1617,30 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                     b.Property<Guid>("EmployeeId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<decimal>("FinalPayableOvertimeAmount")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<int>("HolidayDays")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
+                    b.Property<bool>("IsManualOverride")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<DateTime?>("LastBiometricSyncAt")
+                        .HasColumnType("datetime2");
+
                     b.Property<int>("LateMinutes")
                         .HasColumnType("int");
+
+                    b.Property<string>("LatestBiometricValues")
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<string>("MonthYear")
                         .IsRequired()
@@ -1509,6 +1653,27 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                     b.Property<int>("NightShiftsCount")
                         .HasColumnType("int");
 
+                    b.Property<string>("OriginalBiometricValues")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime?>("OverriddenAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("OverriddenBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("OverriddenFields")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)")
+                        .HasDefaultValue("[]");
+
+                    b.Property<string>("OverrideReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
                     b.Property<decimal>("OvertimeHours")
                         .ValueGeneratedOnAdd()
                         .HasPrecision(5, 2)
@@ -1518,11 +1683,179 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                     b.Property<int>("OvertimeMinutes")
                         .HasColumnType("int");
 
+                    b.Property<string>("OvertimeRateBreakdownJson")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("nvarchar(max)")
+                        .HasDefaultValue("[]");
+
                     b.Property<int>("PendingExceptionsCount")
                         .HasColumnType("int");
 
                     b.Property<int>("PendingOvertimeMinutes")
                         .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<int>("TotalCalendarDays")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
+                    b.Property<decimal>("TotalPayableDays")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<int>("WeeklyOffDays")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmployeeId", "MonthYear")
+                        .IsUnique();
+
+                    b.ToTable("AttendanceSummaries", (string)null);
+                });
+
+            modelBuilder.Entity("NextGenBytes.ERP.Domain.Payroll.AttendanceSummaryAudit", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("Field")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("NewValue")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("OldValue")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<Guid>("SummaryId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("Timestamp")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("GETUTCDATE()");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SummaryId");
+
+                    b.HasIndex("Timestamp");
+
+                    b.ToTable("AttendanceSummaryAudits", (string)null);
+                });
+
+            modelBuilder.Entity("NextGenBytes.ERP.Domain.Payroll.BiometricDevice", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("CommKey")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("GETUTCDATE()");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("DeviceModel")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasDefaultValue("ZKTeco K40");
+
+                    b.Property<string>("FirmwareVersion")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("IpAddress")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
+                    b.Property<string>("LastError")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime?>("LastPingAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("LastSyncAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("Port")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(4370);
+
+                    b.Property<string>("SerialNumber")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("Status")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
+                    b.Property<int>("SyncIntervalSeconds")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(30);
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime2");
@@ -1533,10 +1866,94 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("EmployeeId", "MonthYear")
-                        .IsUnique();
+                    b.ToTable("BiometricDevices", (string)null);
+                });
 
-                    b.ToTable("AttendanceSummaries", (string)null);
+            modelBuilder.Entity("NextGenBytes.ERP.Domain.Payroll.CompanyAttendanceRule", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("GETUTCDATE()");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<int>("DefaultEarlyArrivalMarginMinutes")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(120);
+
+                    b.Property<int>("DefaultEarlyDepartureMarginMinutes")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(120);
+
+                    b.Property<int>("DefaultLateArrivalMarginMinutes")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(120);
+
+                    b.Property<int>("DefaultMaxOvertimeMarginMinutes")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(360);
+
+                    b.Property<decimal>("DeviceGapThresholdPercentage")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)")
+                        .HasDefaultValue(50.0m);
+
+                    b.Property<int>("DuplicateScanWindowSeconds")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(60);
+
+                    b.Property<TimeOnly>("EveningCutoffTime")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("time")
+                        .HasDefaultValue(new TimeOnly(16, 0, 0));
+
+                    b.Property<int>("GraceLateMinutes")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(10);
+
+                    b.Property<int>("GraceMode")
+                        .HasColumnType("int");
+
+                    b.Property<int>("MaxShiftHours")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(14);
+
+                    b.Property<TimeOnly>("MorningCutoffTime")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("time")
+                        .HasDefaultValue(new TimeOnly(12, 0, 0));
+
+                    b.Property<int>("OvertimeThresholdMinutes")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(15);
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("CompanyAttendanceRules", (string)null);
                 });
 
             modelBuilder.Entity("NextGenBytes.ERP.Domain.Payroll.CompanyCalendarHoliday", b =>
@@ -1589,6 +2006,9 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("AppliedOvertimePolicyId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAt")
@@ -1657,7 +2077,38 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                     b.Property<int>("LateMinutes")
                         .HasColumnType("int");
 
+                    b.Property<int>("OvertimeApprovedMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("OvertimeCalculatedAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("OvertimeExcludedMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("OvertimeHourlyRateSnapshot")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
                     b.Property<int>("OvertimeMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("OvertimeMultiplierSnapshot")
+                        .HasPrecision(4, 2)
+                        .HasColumnType("decimal(4,2)");
+
+                    b.Property<int>("OvertimePendingMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<string>("OvertimeRateType")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<int>("OvertimeRejectedMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<int>("OvertimeWorkedMinutes")
                         .HasColumnType("int");
 
                     b.Property<int>("PendingOvertimeMinutes")
@@ -1703,6 +2154,8 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                         .HasColumnType("int");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("AppliedOvertimePolicyId");
 
                     b.HasIndex("EmployeeId", "Date")
                         .IsUnique();
@@ -1918,6 +2371,51 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                     b.ToTable("EmployeeContracts", (string)null);
                 });
 
+            modelBuilder.Entity("NextGenBytes.ERP.Domain.Payroll.EmployeeOvertimePolicy", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateOnly>("EffectiveFrom")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("EffectiveTo")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Notes")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid>("OvertimePolicyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OvertimePolicyId");
+
+                    b.HasIndex("EmployeeId", "EffectiveFrom");
+
+                    b.ToTable("EmployeeOvertimePolicies", (string)null);
+                });
+
             modelBuilder.Entity("NextGenBytes.ERP.Domain.Payroll.LoanAndAdvance", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1974,6 +2472,307 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                     b.HasIndex("EmployeeId", "Status");
 
                     b.ToTable("LoansAndAdvances", (string)null);
+                });
+
+            modelBuilder.Entity("NextGenBytes.ERP.Domain.Payroll.MonthlyOvertimeAdjustment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("AdjustmentAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("AdjustmentMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("ApprovedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ApprovedBy")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("CalculationBase")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<Guid?>("DailyAttendanceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("HourlyRateSnapshot")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<string>("MonthYear")
+                        .IsRequired()
+                        .HasMaxLength(7)
+                        .HasColumnType("nvarchar(7)");
+
+                    b.Property<decimal>("MultiplierSnapshot")
+                        .HasPrecision(4, 2)
+                        .HasColumnType("decimal(4,2)");
+
+                    b.Property<string>("OvertimeRateType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("RejectionReason")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateOnly?>("SpecificWorkDate")
+                        .HasColumnType("date");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Type")
+                        .HasColumnType("int");
+
+                    b.Property<DateOnly?>("WorkDate")
+                        .HasColumnType("date");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Status");
+
+                    b.HasIndex("EmployeeId", "MonthYear");
+
+                    b.ToTable("MonthlyOvertimeAdjustments", (string)null);
+                });
+
+            modelBuilder.Entity("NextGenBytes.ERP.Domain.Payroll.OvertimePolicy", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("CalculationBase")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CompensationType")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("CountRosterShiftAsPreAuthorized")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int?>("DailyOvertimeCapMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<int>("DailyOvertimeThresholdMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<string>("DayTypeRulesJson")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<int>("DefaultCompensationType")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateOnly>("EffectiveFrom")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("EffectiveTo")
+                        .HasColumnType("date");
+
+                    b.Property<decimal>("HolidayMultiplier")
+                        .HasPrecision(4, 2)
+                        .HasColumnType("decimal(4,2)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsCompanyDefault")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsOvertimeEligible")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("MaxDailyOvertimeMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<int>("MaxMonthlyOvertimeMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<int>("MinOvertimeBlockMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<int>("MinimumOvertimeMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Mode")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("MonthlyOvertimeCapMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<decimal>("NormalMultiplier")
+                        .HasPrecision(4, 2)
+                        .HasColumnType("decimal(4,2)");
+
+                    b.Property<int>("OvertimeMode")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("RequireSupervisorApproval")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("RoundingIntervalMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<int>("RoundingMethod")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("SpecialMultiplier")
+                        .HasPrecision(4, 2)
+                        .HasColumnType("decimal(4,2)");
+
+                    b.Property<string>("TargetCategory")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<int>("ThresholdMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<decimal>("WeekendMultiplier")
+                        .HasPrecision(4, 2)
+                        .HasColumnType("decimal(4,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IsActive");
+
+                    b.HasIndex("IsCompanyDefault");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.HasIndex("TargetCategory");
+
+                    b.ToTable("OvertimePolicies", (string)null);
+                });
+
+            modelBuilder.Entity("NextGenBytes.ERP.Domain.Payroll.OvertimeRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("ActualWorkedMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("AppliedMultiplier")
+                        .HasPrecision(4, 2)
+                        .HasColumnType("decimal(4,2)");
+
+                    b.Property<DateTime?>("ApprovalDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ApprovedBy")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("ApprovedMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<TimeOnly?>("AuthorizedEndTime")
+                        .HasColumnType("time");
+
+                    b.Property<int>("AuthorizedMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<TimeOnly?>("AuthorizedStartTime")
+                        .HasColumnType("time");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("DailyAttendanceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("OvertimeRateType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("RejectionReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("RequestReason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("RequestedBy")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateOnly>("WorkDate")
+                        .HasColumnType("date");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DailyAttendanceId");
+
+                    b.HasIndex("Status");
+
+                    b.HasIndex("EmployeeId", "WorkDate");
+
+                    b.ToTable("OvertimeRequests", (string)null);
                 });
 
             modelBuilder.Entity("NextGenBytes.ERP.Domain.Payroll.PayrollRun", b =>
@@ -2136,6 +2935,11 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<int>("HolidayDays")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
                     b.Property<decimal>("LateDeduction")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
@@ -2169,6 +2973,12 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<string>("OvertimeBreakdownSnapshot")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("nvarchar(max)")
+                        .HasDefaultValue("[]");
+
                     b.Property<int>("OvertimeMinutes")
                         .HasColumnType("int");
 
@@ -2186,12 +2996,23 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<decimal>("TotalPayableDays")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)")
+                        .HasDefaultValue(0m);
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime2");
 
                     b.Property<string>("UpdatedBy")
                         .HasMaxLength(256)
                         .HasColumnType("nvarchar(256)");
+
+                    b.Property<int>("WeeklyOffDays")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
 
                     b.HasKey("Id");
 
@@ -2321,12 +3142,20 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                     b.Property<Guid?>("DepartmentId")
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<int>("GraceLateMinutes")
+                    b.Property<int>("EarlyArrivalMarginMinutes")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("int")
-                        .HasDefaultValue(10);
+                        .HasDefaultValue(120);
 
-                    b.Property<int>("GraceMode")
+                    b.Property<int>("EarlyDepartureMarginMinutes")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(120);
+
+                    b.Property<int?>("GraceLateMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("GraceMode")
                         .HasColumnType("int");
 
                     b.Property<bool>("IsActive")
@@ -2338,6 +3167,16 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bit")
                         .HasDefaultValue(false);
+
+                    b.Property<int>("LateArrivalMarginMinutes")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(120);
+
+                    b.Property<int>("MaxOvertimeMarginMinutes")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(360);
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -2394,6 +3233,12 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                     b.Property<DateOnly>("Date")
                         .HasColumnType("date");
 
+                    b.Property<int?>("EarlyArrivalMarginMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("EarlyDepartureMarginMinutes")
+                        .HasColumnType("int");
+
                     b.Property<Guid>("EmployeeId")
                         .HasColumnType("uniqueidentifier");
 
@@ -2402,10 +3247,22 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                         .HasColumnType("bit")
                         .HasDefaultValue(true);
 
+                    b.Property<int?>("GraceLateMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("GraceMode")
+                        .HasColumnType("int");
+
                     b.Property<bool>("IsOvernightShift")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bit")
                         .HasDefaultValue(true);
+
+                    b.Property<int?>("LateArrivalMarginMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("MaxOvertimeMarginMinutes")
+                        .HasColumnType("int");
 
                     b.Property<decimal>("PayMultiplier")
                         .ValueGeneratedOnAdd()
@@ -2729,7 +3586,7 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                     b.HasData(
                         new
                         {
-                            Id = new Guid("a1b2c3d4-e5f6-7890-abcd-ef1234567890"),
+                            Id = new Guid("c1a2b3c4-d5e6-7890-abcd-ef1234567890"),
                             ConcurrencyStamp = "e727cd96-79be-4860-9ff8-c4fcb0e267f6",
                             Description = "Full system access",
                             Name = "Admin",
@@ -2737,7 +3594,7 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                         },
                         new
                         {
-                            Id = new Guid("b2c3d4e5-f6a7-8901-bcde-f12345678901"),
+                            Id = new Guid("d2b3c4d5-e6f7-8901-bcde-f12345678901"),
                             ConcurrencyStamp = "0002ffa9-791c-4d5a-874c-450a380349e4",
                             Description = "Can view and edit records",
                             Name = "Editor",
@@ -2745,7 +3602,7 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                         },
                         new
                         {
-                            Id = new Guid("c3d4e5f6-a7b8-9012-cdef-123456789012"),
+                            Id = new Guid("e3c4d5e6-f7a8-9012-cdef-123456789012"),
                             ConcurrencyStamp = "8d31f82b-ad70-4602-a000-23e1e7f5d4f2",
                             Description = "Read-only access",
                             Name = "Viewer",
@@ -2881,6 +3738,16 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                     b.Navigation("Permission");
                 });
 
+            modelBuilder.Entity("NextGenBytes.ERP.Domain.Definitions.Department", b =>
+                {
+                    b.HasOne("NextGenBytes.ERP.Domain.Payroll.OvertimePolicy", "OvertimePolicy")
+                        .WithMany("Departments")
+                        .HasForeignKey("OvertimePolicyId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("OvertimePolicy");
+                });
+
             modelBuilder.Entity("NextGenBytes.ERP.Domain.Definitions.SubCategory", b =>
                 {
                     b.HasOne("NextGenBytes.ERP.Domain.Definitions.MainCategory", "MainCategory")
@@ -2955,12 +3822,30 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                     b.Navigation("Employee");
                 });
 
+            modelBuilder.Entity("NextGenBytes.ERP.Domain.Payroll.AttendanceSummaryAudit", b =>
+                {
+                    b.HasOne("NextGenBytes.ERP.Domain.Payroll.AttendanceSummary", "Summary")
+                        .WithMany()
+                        .HasForeignKey("SummaryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Summary");
+                });
+
             modelBuilder.Entity("NextGenBytes.ERP.Domain.Payroll.DailyAttendance", b =>
                 {
+                    b.HasOne("NextGenBytes.ERP.Domain.Payroll.OvertimePolicy", "AppliedOvertimePolicy")
+                        .WithMany()
+                        .HasForeignKey("AppliedOvertimePolicyId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("NextGenBytes.ERP.Domain.Payroll.Employee", "Employee")
                         .WithMany("DailyAttendances")
                         .HasForeignKey("EmployeeId")
                         .OnDelete(DeleteBehavior.Cascade);
+
+                    b.Navigation("AppliedOvertimePolicy");
 
                     b.Navigation("Employee");
                 });
@@ -2992,12 +3877,60 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                     b.Navigation("Employee");
                 });
 
+            modelBuilder.Entity("NextGenBytes.ERP.Domain.Payroll.EmployeeOvertimePolicy", b =>
+                {
+                    b.HasOne("NextGenBytes.ERP.Domain.Payroll.Employee", "Employee")
+                        .WithMany("OvertimePolicies")
+                        .HasForeignKey("EmployeeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("NextGenBytes.ERP.Domain.Payroll.OvertimePolicy", "OvertimePolicy")
+                        .WithMany("EmployeeAssignments")
+                        .HasForeignKey("OvertimePolicyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Employee");
+
+                    b.Navigation("OvertimePolicy");
+                });
+
             modelBuilder.Entity("NextGenBytes.ERP.Domain.Payroll.LoanAndAdvance", b =>
                 {
                     b.HasOne("NextGenBytes.ERP.Domain.Payroll.Employee", "Employee")
                         .WithMany("LoansAndAdvances")
                         .HasForeignKey("EmployeeId")
                         .OnDelete(DeleteBehavior.Cascade);
+
+                    b.Navigation("Employee");
+                });
+
+            modelBuilder.Entity("NextGenBytes.ERP.Domain.Payroll.MonthlyOvertimeAdjustment", b =>
+                {
+                    b.HasOne("NextGenBytes.ERP.Domain.Payroll.Employee", "Employee")
+                        .WithMany("MonthlyOvertimeAdjustments")
+                        .HasForeignKey("EmployeeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Employee");
+                });
+
+            modelBuilder.Entity("NextGenBytes.ERP.Domain.Payroll.OvertimeRequest", b =>
+                {
+                    b.HasOne("NextGenBytes.ERP.Domain.Payroll.DailyAttendance", "DailyAttendance")
+                        .WithMany("OvertimeRequests")
+                        .HasForeignKey("DailyAttendanceId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("NextGenBytes.ERP.Domain.Payroll.Employee", "Employee")
+                        .WithMany("OvertimeRequests")
+                        .HasForeignKey("EmployeeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("DailyAttendance");
 
                     b.Navigation("Employee");
                 });
@@ -3161,6 +4094,11 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                     b.Navigation("SubCategories");
                 });
 
+            modelBuilder.Entity("NextGenBytes.ERP.Domain.Payroll.DailyAttendance", b =>
+                {
+                    b.Navigation("OvertimeRequests");
+                });
+
             modelBuilder.Entity("NextGenBytes.ERP.Domain.Payroll.Employee", b =>
                 {
                     b.Navigation("AttendanceSummaries");
@@ -3171,9 +4109,22 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
 
                     b.Navigation("LoansAndAdvances");
 
+                    b.Navigation("MonthlyOvertimeAdjustments");
+
+                    b.Navigation("OvertimePolicies");
+
+                    b.Navigation("OvertimeRequests");
+
                     b.Navigation("Payslips");
 
                     b.Navigation("RawPunchLogs");
+                });
+
+            modelBuilder.Entity("NextGenBytes.ERP.Domain.Payroll.OvertimePolicy", b =>
+                {
+                    b.Navigation("Departments");
+
+                    b.Navigation("EmployeeAssignments");
                 });
 
             modelBuilder.Entity("NextGenBytes.ERP.Domain.Payroll.PayrollRun", b =>

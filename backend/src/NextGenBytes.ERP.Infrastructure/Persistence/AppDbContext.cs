@@ -58,15 +58,24 @@ public sealed class AppDbContext
     public DbSet<Employee> Employees => Set<Employee>();
     public DbSet<EmployeeContract> EmployeeContracts => Set<EmployeeContract>();
     public DbSet<ShiftDefinition> ShiftDefinitions => Set<ShiftDefinition>();
+    public DbSet<BiometricDevice> BiometricDevices => Set<BiometricDevice>();
     public DbSet<RawPunchLog> RawPunchLogs => Set<RawPunchLog>();
     public DbSet<DailyAttendance> DailyAttendances => Set<DailyAttendance>();
     public DbSet<CompanyCalendarHoliday> CompanyCalendarHolidays => Set<CompanyCalendarHoliday>();
+    public DbSet<CompanyAttendanceRule> CompanyAttendanceRules => Set<CompanyAttendanceRule>();
     public DbSet<ShiftRosterAssignment> ShiftRosterAssignments => Set<ShiftRosterAssignment>();
     public DbSet<AttendanceSummary> AttendanceSummaries => Set<AttendanceSummary>();
+    public DbSet<AttendanceSummaryAudit> AttendanceSummaryAudits => Set<AttendanceSummaryAudit>();
     public DbSet<LoanAndAdvance> LoansAndAdvances => Set<LoanAndAdvance>();
     public DbSet<PayrollRun> PayrollRuns => Set<PayrollRun>();
     public DbSet<Payslip> Payslips => Set<Payslip>();
     public DbSet<PayslipDenomination> PayslipDenominations => Set<PayslipDenomination>();
+
+    // Overtime Module Extensions
+    public DbSet<OvertimePolicy> OvertimePolicies => Set<OvertimePolicy>();
+    public DbSet<EmployeeOvertimePolicy> EmployeeOvertimePolicies => Set<EmployeeOvertimePolicy>();
+    public DbSet<OvertimeRequest> OvertimeRequests => Set<OvertimeRequest>();
+    public DbSet<MonthlyOvertimeAdjustment> MonthlyOvertimeAdjustments => Set<MonthlyOvertimeAdjustment>();
 
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
 
