@@ -2,3 +2,10 @@
 nexuserp/
 backend/scripts/
 
+# Documentation
+docs/
+
+# Agent / AI local workspaces & metadata
+.agents/
+.claude/
+skills-lock.json
