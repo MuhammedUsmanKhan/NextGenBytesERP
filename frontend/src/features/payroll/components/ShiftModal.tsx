@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react"
-import { X, Clock, Moon, CheckCircle2 } from "lucide-react"
+import { X, Clock, Moon, CheckCircle2, Zap } from "lucide-react"
 import { useCreateShift, useUpdateShift } from "../hooks/useShifts"
 import {
   GraceDeductionMode,
@@ -22,9 +22,7 @@ export default function ShiftModal({ isOpen, onClose, shift, departments }: Prop
   const [shiftEnd, setShiftEnd] = useState("18:00")
   const [graceLateMinutes, setGraceLateMinutes] = useState(10)
   const [graceMode, setGraceMode] = useState<GraceDeductionMode>(GraceDeductionMode.DeductAllFromStart)
-  const [isOvernightShift, setIsOvernightShift] = useState(false)
-  const [nightShiftStart, setNightShiftStart] = useState("18:00")
-  const [nightShiftEnd, setNightShiftEnd] = useState("06:00")
+  const [maxOvertimeHours, setMaxOvertimeHours] = useState(6)
   const [isActive, setIsActive] = useState(true)
 
   const createMutation = useCreateShift()
@@ -38,9 +36,7 @@ export default function ShiftModal({ isOpen, onClose, shift, departments }: Prop
       setShiftEnd(shift.shiftEnd ? shift.shiftEnd.substring(0, 5) : "18:00")
       setGraceLateMinutes(shift.graceLateMinutes ?? 10)
       setGraceMode(shift.graceMode ?? GraceDeductionMode.DeductAllFromStart)
-      setIsOvernightShift(Boolean(shift.isOvernightShift))
-      setNightShiftStart(shift.nightShiftStart ? shift.nightShiftStart.substring(0, 5) : "18:00")
-      setNightShiftEnd(shift.nightShiftEnd ? shift.nightShiftEnd.substring(0, 5) : "06:00")
+      setMaxOvertimeHours(shift.maxOvertimeMarginMinutes ? Math.round(shift.maxOvertimeMarginMinutes / 60) : 6)
       setIsActive(shift.isActive ?? true)
     } else {
       setName("")
@@ -49,35 +45,39 @@ export default function ShiftModal({ isOpen, onClose, shift, departments }: Prop
       setShiftEnd("18:00")
       setGraceLateMinutes(10)
       setGraceMode(GraceDeductionMode.DeductAllFromStart)
-      setIsOvernightShift(false)
-      setNightShiftStart("18:00")
-      setNightShiftEnd("06:00")
+      setMaxOvertimeHours(6)
       setIsActive(true)
     }
   }, [shift, isOpen])
 
   if (!isOpen) return null
 
-  // Calculate duration in minutes from start to end
-  const calculateDurationMinutes = (start: string, end: string, overnight: boolean) => {
+  // Automatically calculate shift duration and detect if it crosses midnight
+  const calculateShiftTiming = (start: string, end: string) => {
     const [sH, sM] = start.split(":").map(Number)
     const [eH, eM] = end.split(":").map(Number)
-    const startM = sH * 60 + sM
-    let endM = eH * 60 + eM
-    if (overnight || endM <= startM) {
+    const startM = (sH || 0) * 60 + (sM || 0)
+    let endM = (eH || 0) * 60 + (eM || 0)
+    const isOvernight = endM <= startM
+    if (isOvernight) {
       endM += 24 * 60
     }
-    return endM - startM
+    const durationMinutes = endM - startM
+    return {
+      durationMinutes,
+      durationHours: (durationMinutes / 60).toFixed(1),
+      isOvernight,
+    }
   }
 
-  const durationMinutes = calculateDurationMinutes(shiftStart, shiftEnd, isOvernightShift)
-  const durationHours = (durationMinutes / 60).toFixed(1)
+  const { durationMinutes, durationHours, isOvernight } = calculateShiftTiming(shiftStart, shiftEnd)
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
 
     const formattedStart = `${shiftStart}:00`
     const formattedEnd = `${shiftEnd}:00`
+    const maxOvertimeMarginMinutes = Math.max(60, Number(maxOvertimeHours) * 60)
 
     if (shift) {
       const updateData: UpdateShiftDefinitionRequest = {
@@ -88,9 +88,13 @@ export default function ShiftModal({ isOpen, onClose, shift, departments }: Prop
         shiftDurationMinutes: durationMinutes,
         graceLateMinutes: Number(graceLateMinutes) || 0,
         graceMode,
-        isOvernightShift,
-        nightShiftStart: isOvernightShift ? `${nightShiftStart}:00` : "18:00:00",
-        nightShiftEnd: isOvernightShift ? `${nightShiftEnd}:00` : "06:00:00",
+        isOvernightShift: isOvernight,
+        nightShiftStart: isOvernight ? formattedStart : "18:00:00",
+        nightShiftEnd: isOvernight ? formattedEnd : "06:00:00",
+        earlyArrivalMarginMinutes: 120,
+        lateArrivalMarginMinutes: 120,
+        earlyDepartureMarginMinutes: 120,
+        maxOvertimeMarginMinutes,
         isActive,
       }
 
@@ -109,9 +113,13 @@ export default function ShiftModal({ isOpen, onClose, shift, departments }: Prop
         shiftDurationMinutes: durationMinutes,
         graceLateMinutes: Number(graceLateMinutes) || 0,
         graceMode,
-        isOvernightShift,
-        nightShiftStart: isOvernightShift ? `${nightShiftStart}:00` : "18:00:00",
-        nightShiftEnd: isOvernightShift ? `${nightShiftEnd}:00` : "06:00:00",
+        isOvernightShift: isOvernight,
+        nightShiftStart: isOvernight ? formattedStart : "18:00:00",
+        nightShiftEnd: isOvernight ? formattedEnd : "06:00:00",
+        earlyArrivalMarginMinutes: 120,
+        lateArrivalMarginMinutes: 120,
+        earlyDepartureMarginMinutes: 120,
+        maxOvertimeMarginMinutes,
       }
 
       createMutation.mutate(createData, {
@@ -136,7 +144,7 @@ export default function ShiftModal({ isOpen, onClose, shift, departments }: Prop
                 {shift ? "Edit Work Schedule & Shift Timing" : "Add New Work Schedule"}
               </h3>
               <p className="text-xs text-slate-500">
-                Configure shift hours, grace late arrival windows, and penalty rules.
+                Configure shift hours, grace late arrival windows, and max overtime limits.
               </p>
             </div>
           </div>
@@ -189,9 +197,17 @@ export default function ShiftModal({ isOpen, onClose, shift, departments }: Prop
           <div className="p-3.5 bg-slate-50/70 rounded-xl border border-slate-200/60 space-y-3">
             <div className="text-xs font-semibold text-slate-700 flex items-center justify-between">
               <span>Shift Timing & Working Hours</span>
-              <span className="text-blue-600 font-mono font-bold">
-                {durationHours} Hours ({durationMinutes} mins)
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="text-blue-600 font-mono font-bold">
+                  {durationHours} Hours ({durationMinutes} mins)
+                </span>
+                {isOvernight && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-100">
+                    <Moon className="w-3 h-3 text-indigo-600" />
+                    Overnight (Crosses Midnight)
+                  </span>
+                )}
+              </div>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
@@ -221,20 +237,6 @@ export default function ShiftModal({ isOpen, onClose, shift, departments }: Prop
                 />
               </div>
             </div>
-
-            {/* Overnight Toggle */}
-            <label className="flex items-center gap-2 pt-1 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={isOvernightShift}
-                onChange={(e) => setIsOvernightShift(e.target.checked)}
-                className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-              />
-              <span className="text-xs font-medium text-slate-700 flex items-center gap-1.5">
-                <Moon className="w-3.5 h-3.5 text-indigo-600" />
-                <span>Overnight Cross-Midnight Shift (e.g. 18:00 evening to 08:00 next morning)</span>
-              </span>
-            </label>
           </div>
 
           {/* Grace Period & Penalty Policy */}
@@ -293,6 +295,35 @@ export default function ShiftModal({ isOpen, onClose, shift, departments }: Prop
                   Arriving 15 minutes late only incurs a 5-minute late penalty.
                 </span>
               )}
+            </div>
+          </div>
+
+          {/* Max Overtime Allowed */}
+          <div className="p-3.5 bg-slate-50/70 rounded-xl border border-slate-200/60 space-y-2">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
+                <Zap className="w-3.5 h-3.5 text-amber-500" />
+                <span>Max Overtime Allowed for this Shift</span>
+              </label>
+              <span className="text-xs font-mono font-bold text-amber-600">
+                +{maxOvertimeHours} Hours ({maxOvertimeHours * 60} mins)
+              </span>
+            </div>
+
+            <div className="flex items-center gap-3">
+              <input
+                type="number"
+                min="1"
+                max="16"
+                step="0.5"
+                required
+                value={maxOvertimeHours}
+                onChange={(e) => setMaxOvertimeHours(Number(e.target.value))}
+                className="w-28 text-sm rounded-lg border border-slate-200 px-3 py-1.5 text-slate-800 font-mono bg-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+              />
+              <span className="text-[11px] text-slate-500">
+                Check-outs up to {maxOvertimeHours} hours past shift end will be recorded as overtime.
+              </span>
             </div>
           </div>
 

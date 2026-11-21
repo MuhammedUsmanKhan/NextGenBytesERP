@@ -37,6 +37,10 @@ public sealed class ShiftService : IShiftService
                 IsOvernightShift = s.IsOvernightShift,
                 NightShiftStart = s.NightShiftStart,
                 NightShiftEnd = s.NightShiftEnd,
+                EarlyArrivalMarginMinutes = s.EarlyArrivalMarginMinutes,
+                LateArrivalMarginMinutes = s.LateArrivalMarginMinutes,
+                EarlyDepartureMarginMinutes = s.EarlyDepartureMarginMinutes,
+                MaxOvertimeMarginMinutes = s.MaxOvertimeMarginMinutes,
                 IsActive = s.IsActive,
                 AssignedEmployeeCount = s.Employees.Count
             })
@@ -70,6 +74,10 @@ public sealed class ShiftService : IShiftService
             IsOvernightShift = s.IsOvernightShift,
             NightShiftStart = s.NightShiftStart,
             NightShiftEnd = s.NightShiftEnd,
+            EarlyArrivalMarginMinutes = s.EarlyArrivalMarginMinutes,
+            LateArrivalMarginMinutes = s.LateArrivalMarginMinutes,
+            EarlyDepartureMarginMinutes = s.EarlyDepartureMarginMinutes,
+            MaxOvertimeMarginMinutes = s.MaxOvertimeMarginMinutes,
             IsActive = s.IsActive,
             AssignedEmployeeCount = s.Employees.Count
         });
@@ -90,9 +98,13 @@ public sealed class ShiftService : IShiftService
             ShiftDurationMinutes = request.ShiftDurationMinutes > 0 ? request.ShiftDurationMinutes : 540,
             GraceLateMinutes = request.GraceLateMinutes >= 0 ? request.GraceLateMinutes : 10,
             GraceMode = request.GraceMode,
-            IsOvernightShift = request.IsOvernightShift,
+            IsOvernightShift = request.IsOvernightShift || request.ShiftEnd <= request.ShiftStart,
             NightShiftStart = request.NightShiftStart,
             NightShiftEnd = request.NightShiftEnd,
+            EarlyArrivalMarginMinutes = request.EarlyArrivalMarginMinutes > 0 ? request.EarlyArrivalMarginMinutes : 120,
+            LateArrivalMarginMinutes = request.LateArrivalMarginMinutes > 0 ? request.LateArrivalMarginMinutes : 120,
+            EarlyDepartureMarginMinutes = request.EarlyDepartureMarginMinutes > 0 ? request.EarlyDepartureMarginMinutes : 120,
+            MaxOvertimeMarginMinutes = request.MaxOvertimeMarginMinutes > 0 ? request.MaxOvertimeMarginMinutes : 360,
             IsActive = true,
             CreatedAt = DateTime.UtcNow,
             CreatedBy = userId
@@ -117,9 +129,13 @@ public sealed class ShiftService : IShiftService
         shift.ShiftDurationMinutes = request.ShiftDurationMinutes > 0 ? request.ShiftDurationMinutes : 540;
         shift.GraceLateMinutes = request.GraceLateMinutes >= 0 ? request.GraceLateMinutes : 10;
         shift.GraceMode = request.GraceMode;
-        shift.IsOvernightShift = request.IsOvernightShift;
+        shift.IsOvernightShift = request.IsOvernightShift || request.ShiftEnd <= request.ShiftStart;
         shift.NightShiftStart = request.NightShiftStart;
         shift.NightShiftEnd = request.NightShiftEnd;
+        shift.EarlyArrivalMarginMinutes = request.EarlyArrivalMarginMinutes > 0 ? request.EarlyArrivalMarginMinutes : 120;
+        shift.LateArrivalMarginMinutes = request.LateArrivalMarginMinutes > 0 ? request.LateArrivalMarginMinutes : 120;
+        shift.EarlyDepartureMarginMinutes = request.EarlyDepartureMarginMinutes > 0 ? request.EarlyDepartureMarginMinutes : 120;
+        shift.MaxOvertimeMarginMinutes = request.MaxOvertimeMarginMinutes > 0 ? request.MaxOvertimeMarginMinutes : 360;
         shift.IsActive = request.IsActive;
         shift.UpdatedAt = DateTime.UtcNow;
         shift.UpdatedBy = userId;

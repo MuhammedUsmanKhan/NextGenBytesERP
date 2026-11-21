@@ -21,16 +21,31 @@ public sealed class ShiftDefinitionConfiguration : IEntityTypeConfiguration<Shif
             .HasDefaultValue(540);
 
         builder.Property(x => x.GraceLateMinutes)
-            .IsRequired()
-            .HasDefaultValue(10);
+            .IsRequired(false);
 
         builder.Property(x => x.GraceMode)
             .HasConversion<int>()
-            .IsRequired();
+            .IsRequired(false);
 
         builder.Property(x => x.IsOvernightShift)
             .IsRequired()
             .HasDefaultValue(false);
+
+        builder.Property(x => x.EarlyArrivalMarginMinutes)
+            .IsRequired()
+            .HasDefaultValue(120);
+
+        builder.Property(x => x.LateArrivalMarginMinutes)
+            .IsRequired()
+            .HasDefaultValue(120);
+
+        builder.Property(x => x.EarlyDepartureMarginMinutes)
+            .IsRequired()
+            .HasDefaultValue(120);
+
+        builder.Property(x => x.MaxOvertimeMarginMinutes)
+            .IsRequired()
+            .HasDefaultValue(360);
 
         builder.Property(x => x.IsActive)
             .IsRequired()

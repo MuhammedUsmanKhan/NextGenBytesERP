@@ -15,12 +15,18 @@ public sealed class ShiftDefinition
     public TimeOnly ShiftEnd { get; set; } = new(17, 0);
     public int ShiftDurationMinutes { get; set; } = 540; // 9 hours default
 
-    public int GraceLateMinutes { get; set; } = 10;
-    public GraceDeductionMode GraceMode { get; set; } = GraceDeductionMode.DeductAllFromStart;
+    public int? GraceLateMinutes { get; set; }
+    public GraceDeductionMode? GraceMode { get; set; }
 
     public bool IsOvernightShift { get; set; } = false;
     public TimeOnly NightShiftStart { get; set; } = new(18, 0);
     public TimeOnly NightShiftEnd { get; set; } = new(6, 0);
+
+    // Shift-Centric Dynamic Punch Windows (Minutes relative to shift boundaries)
+    public int EarlyArrivalMarginMinutes { get; set; } = 120; // Allow check-in up to 2 hours before ShiftStart
+    public int LateArrivalMarginMinutes { get; set; } = 120;  // Allow check-in up to 2 hours after ShiftStart
+    public int EarlyDepartureMarginMinutes { get; set; } = 120; // Allow check-out up to 2 hours before ShiftEnd
+    public int MaxOvertimeMarginMinutes { get; set; } = 360;    // Allow check-out up to 6 hours after ShiftEnd
 
     public bool IsActive { get; set; } = true;
 
