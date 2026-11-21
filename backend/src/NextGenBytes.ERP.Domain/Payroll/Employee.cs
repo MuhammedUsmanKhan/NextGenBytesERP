@@ -36,5 +36,7 @@ public sealed class Employee
     public ICollection<RawPunchLog> RawPunchLogs { get; set; } = [];
     public ICollection<LoanAndAdvance> LoansAndAdvances { get; set; } = [];
     public ICollection<Payslip> Payslips { get; set; } = [];
+    public ICollection<EmployeeOvertimePolicy> OvertimePolicies { get; set; } = [];
+    public ICollection<OvertimeRequest> OvertimeRequests { get; set; } = [];
+    public ICollection<MonthlyOvertimeAdjustment> MonthlyOvertimeAdjustments { get; set; } = [];
 }
-

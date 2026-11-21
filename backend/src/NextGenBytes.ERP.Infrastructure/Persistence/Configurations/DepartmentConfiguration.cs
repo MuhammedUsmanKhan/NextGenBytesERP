@@ -25,6 +25,12 @@ public sealed class DepartmentConfiguration : IEntityTypeConfiguration<Departmen
             .IsRequired()
             .HasDefaultValue("Active");
 
+        builder.HasOne(x => x.OvertimePolicy)
+            .WithMany(p => p.Departments)
+            .HasForeignKey(x => x.OvertimePolicyId)
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.SetNull);
+
         builder.Property(x => x.CreatedAt)
             .HasDefaultValueSql("GETUTCDATE()");
 

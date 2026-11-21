@@ -14,6 +14,7 @@ public interface IEmployeeService
         string? status = null);
 
     Task<ApiResponse<EmployeeResponse>> GetByIdAsync(Guid id);
+    Task<ApiResponse<string>> PeekNextCodeAsync(CancellationToken cancellationToken = default);
     Task<ApiResponse<EmployeeResponse>> CreateAsync(CreateEmployeeRequest request, string createdBy);
     Task<ApiResponse<EmployeeResponse>> UpdateAsync(Guid id, UpdateEmployeeRequest request, string updatedBy);
     Task<ApiResponse<bool>> DeleteAsync(Guid id, string deletedBy);

@@ -3,6 +3,7 @@ import { toast } from "sonner"
 import {
   getEmployees,
   getEmployeeById,
+  getNextEmployeeCode,
   createEmployee,
   updateEmployee,
   deleteEmployee,
@@ -22,6 +23,13 @@ export function useEmployeeList(params?: EmployeeFilters) {
   return useQuery({
     queryKey: [QUERY_KEY, params],
     queryFn: () => getEmployees(params),
+  })
+}
+
+export function useNextEmployeeCode() {
+  return useQuery({
+    queryKey: [QUERY_KEY, "next-code"],
+    queryFn: () => getNextEmployeeCode(),
   })
 }
 

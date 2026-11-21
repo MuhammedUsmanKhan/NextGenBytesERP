@@ -1,4 +1,3 @@
-using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using NextGenBytes.ERP.Domain.Authentication;
 using NextGenBytes.ERP.Infrastructure.Identity;
@@ -7,16 +6,16 @@ namespace NextGenBytes.ERP.Infrastructure.Persistence.Seed;
 
 public static class AuthSeedData
 {
-    public static readonly Guid AdminRoleId = Guid.Parse("A1B2C3D4-E5F6-7890-ABCD-EF1234567890");
-    public static readonly Guid EditorRoleId = Guid.Parse("B2C3D4E5-F6A7-8901-BCDE-F12345678901");
-    public static readonly Guid ViewerRoleId = Guid.Parse("C3D4E5F6-A7B8-9012-CDEF-123456789012");
+    public static readonly Guid AdminRoleId = Guid.Parse("C1A2B3C4-D5E6-7890-ABCD-EF1234567890");
+    public static readonly Guid EditorRoleId = Guid.Parse("D2B3C4D5-E6F7-8901-BCDE-F12345678901");
+    public static readonly Guid ViewerRoleId = Guid.Parse("E3C4D5E6-F7A8-9012-CDEF-123456789012");
 
-    public static readonly Guid PermOrdersView = Guid.Parse("D4E5F6A7-B8C9-0123-DEF1-234567890123");
-    public static readonly Guid PermOrdersEdit = Guid.Parse("E5F6A7B8-C9D0-1234-EF12-345678901234");
-    public static readonly Guid PermOrdersDelete = Guid.Parse("F6A7B8C9-D0E1-2345-F123-456789012345");
-    public static readonly Guid PermUsersView = Guid.Parse("A7B8C9D0-E1F2-3456-AB23-456789012345");
-    public static readonly Guid PermUsersEdit = Guid.Parse("B8C9D0E1-F2A3-4567-BC34-567890123456");
-    public static readonly Guid PermUsersDelete = Guid.Parse("C9D0E1F2-A3B4-5678-CD45-678901234567");
+    public static readonly Guid PermOrdersView = Guid.Parse("A1B2C3D4-E5F6-7890-ABCD-EF1234567890");
+    public static readonly Guid PermOrdersEdit = Guid.Parse("B2C3D4E5-F6A7-8901-BCDE-F12345678901");
+    public static readonly Guid PermOrdersDelete = Guid.Parse("C3D4E5F6-A7B8-9012-CDEF-123456789012");
+    public static readonly Guid PermUsersView = Guid.Parse("D4E5F6A7-B8C9-0123-DE01-234567890123");
+    public static readonly Guid PermUsersEdit = Guid.Parse("E5F6A7B8-C9D0-1234-EF12-345678901234");
+    public static readonly Guid PermUsersDelete = Guid.Parse("F6A7B8C9-D0E1-2345-FA23-456789012345");
     public static readonly Guid PermRolesManage = Guid.Parse("D0E1F2A3-B4C5-6789-DE56-789012345678");
     public static readonly Guid PermDefinitionsView = Guid.Parse("E1F2A3B4-C5D6-7890-EF12-345678901234");
     public static readonly Guid PermDefinitionsEdit = Guid.Parse("F2A3B4C5-D6E7-8901-F123-456789012345");
@@ -28,6 +27,12 @@ public static class AuthSeedData
     public static readonly Guid PermCustomerCreate = Guid.Parse("A1B2C3D4-E5F6-7890-0000-000000000006");
     public static readonly Guid PermCustomerUpdate = Guid.Parse("A1B2C3D4-E5F6-7890-0000-000000000007");
     public static readonly Guid PermCustomerDelete = Guid.Parse("A1B2C3D4-E5F6-7890-0000-000000000008");
+    public static readonly Guid PermAttendanceOverride = Guid.Parse("A1B2C3D4-E5F6-7890-0000-000000000009");
+    public static readonly Guid PermOvertimePolicyView = Guid.Parse("A1B2C3D4-E5F6-7890-0000-000000000010");
+    public static readonly Guid PermOvertimePolicyManage = Guid.Parse("A1B2C3D4-E5F6-7890-0000-000000000011");
+    public static readonly Guid PermOvertimeRequestView = Guid.Parse("A1B2C3D4-E5F6-7890-0000-000000000012");
+    public static readonly Guid PermOvertimeRequestApprove = Guid.Parse("A1B2C3D4-E5F6-7890-0000-000000000013");
+    public static readonly Guid PermOvertimeAdjustmentManage = Guid.Parse("A1B2C3D4-E5F6-7890-0000-000000000014");
 
     public static IEnumerable<Permission> DefaultPermissions =>
     [
@@ -48,6 +53,12 @@ public static class AuthSeedData
         new(PermCustomerCreate, "Customer.Create", "Create customers"),
         new(PermCustomerUpdate, "Customer.Update", "Update customers"),
         new(PermCustomerDelete, "Customer.Delete", "Delete customers"),
+        new(PermAttendanceOverride, "Attendance.Override", "Override and manually correct attendance records"),
+        new(PermOvertimePolicyView, "OvertimePolicy.View", "View overtime policies and assignments"),
+        new(PermOvertimePolicyManage, "OvertimePolicy.Manage", "Create, edit and assign overtime policies"),
+        new(PermOvertimeRequestView, "OvertimeRequest.View", "View overtime requests and queues"),
+        new(PermOvertimeRequestApprove, "OvertimeRequest.Approve", "Approve or reject overtime requests"),
+        new(PermOvertimeAdjustmentManage, "OvertimeAdjustment.Manage", "Create and approve monthly overtime adjustments"),
     ];
 
     public static IEnumerable<ApplicationRole> DefaultRoles =>
@@ -77,6 +88,12 @@ public static class AuthSeedData
         new(AdminRoleId, PermCustomerCreate),
         new(AdminRoleId, PermCustomerUpdate),
         new(AdminRoleId, PermCustomerDelete),
+        new(AdminRoleId, PermAttendanceOverride),
+        new(AdminRoleId, PermOvertimePolicyView),
+        new(AdminRoleId, PermOvertimePolicyManage),
+        new(AdminRoleId, PermOvertimeRequestView),
+        new(AdminRoleId, PermOvertimeRequestApprove),
+        new(AdminRoleId, PermOvertimeAdjustmentManage),
 
         // Editor — view + edit
         new(EditorRoleId, PermOrdersView),
@@ -91,6 +108,12 @@ public static class AuthSeedData
         new(EditorRoleId, PermCustomerView),
         new(EditorRoleId, PermCustomerCreate),
         new(EditorRoleId, PermCustomerUpdate),
+        new(EditorRoleId, PermAttendanceOverride),
+        new(EditorRoleId, PermOvertimePolicyView),
+        new(EditorRoleId, PermOvertimePolicyManage),
+        new(EditorRoleId, PermOvertimeRequestView),
+        new(EditorRoleId, PermOvertimeRequestApprove),
+        new(EditorRoleId, PermOvertimeAdjustmentManage),
 
         // Viewer — view only
         new(ViewerRoleId, PermOrdersView),
@@ -98,6 +121,8 @@ public static class AuthSeedData
         new(ViewerRoleId, PermDefinitionsView),
         new(ViewerRoleId, PermVendorView),
         new(ViewerRoleId, PermCustomerView),
+        new(ViewerRoleId, PermOvertimePolicyView),
+        new(ViewerRoleId, PermOvertimeRequestView),
     ];
 
     public static void Seed(ModelBuilder builder)

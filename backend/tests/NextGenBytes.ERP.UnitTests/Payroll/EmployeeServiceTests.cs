@@ -4,6 +4,7 @@ using NextGenBytes.ERP.Application.Payroll.DTOs;
 using NextGenBytes.ERP.Domain.Payroll.Enums;
 using NextGenBytes.ERP.Infrastructure.Payroll.Services;
 using NextGenBytes.ERP.Infrastructure.Persistence;
+using NextGenBytes.ERP.Infrastructure.Services;
 using Xunit;
 
 namespace NextGenBytes.ERP.UnitTests.Payroll;
@@ -11,6 +12,7 @@ namespace NextGenBytes.ERP.UnitTests.Payroll;
 public sealed class EmployeeServiceTests
 {
     private readonly AppDbContext _context;
+    private readonly SequenceService _sequenceService;
     private readonly EmployeeService _sut;
 
     public EmployeeServiceTests()
@@ -20,7 +22,8 @@ public sealed class EmployeeServiceTests
             .Options;
 
         _context = new AppDbContext(options);
-        _sut = new EmployeeService(_context);
+        _sequenceService = new SequenceService(_context);
+        _sut = new EmployeeService(_context, _sequenceService);
     }
 
     [Fact]
@@ -194,6 +197,38 @@ public sealed class EmployeeServiceTests
 
         updateSuccess.Success.Should().BeTrue();
         updateSuccess.Data!.BiometricDeviceId.Should().Be("203");
+    }
+
+    [Fact]
+    public async Task CreateAsync_AutoGeneratesSequenceCode_WhenCodeIsBlank()
+    {
+        var peekBefore = await _sut.PeekNextCodeAsync();
+        peekBefore.Success.Should().BeTrue();
+        peekBefore.Data.Should().Be("EMP-00001");
+
+        var created1 = await _sut.CreateAsync(new CreateEmployeeRequest
+        {
+            Code = "",
+            FullName = "First Sequential Worker",
+            Category = "Daily Wages"
+        }, "tester");
+
+        created1.Success.Should().BeTrue();
+        created1.Data!.Code.Should().Be("EMP-00001");
+
+        var peekAfter = await _sut.PeekNextCodeAsync();
+        peekAfter.Success.Should().BeTrue();
+        peekAfter.Data.Should().Be("EMP-00002");
+
+        var created2 = await _sut.CreateAsync(new CreateEmployeeRequest
+        {
+            Code = null,
+            FullName = "Second Sequential Worker",
+            Category = "Salaries Labor"
+        }, "tester");
+
+        created2.Success.Should().BeTrue();
+        created2.Data!.Code.Should().Be("EMP-00002");
     }
 }
 

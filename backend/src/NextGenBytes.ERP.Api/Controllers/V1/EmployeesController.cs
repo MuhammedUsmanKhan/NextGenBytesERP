@@ -38,6 +38,16 @@ public sealed class EmployeesController : ControllerBase
         return Ok(result);
     }
 
+    [HttpGet("next-code")]
+    [EndpointSummary("Peek the next auto-generated Employee Code (e.g. EMP-00001)")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<IActionResult> GetNextCode(CancellationToken ct)
+    {
+        var result = await _employeeService.PeekNextCodeAsync(ct);
+        return Ok(result);
+    }
+
     [HttpGet("{id:guid}")]
     [EndpointSummary("Get employee by ID")]
     [ProducesResponseType(StatusCodes.Status200OK)]

@@ -7,6 +7,9 @@ public sealed class Department
     public string Name { get; set; } = string.Empty;
     public string Status { get; set; } = "Active";
 
+    public Guid? OvertimePolicyId { get; set; }
+    public NextGenBytes.ERP.Domain.Payroll.OvertimePolicy? OvertimePolicy { get; set; }
+
     public bool IsDeleted { get; set; }
     public DateTime? DeletedAt { get; set; }
 

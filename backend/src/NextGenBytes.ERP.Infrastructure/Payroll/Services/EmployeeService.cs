@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using NextGenBytes.ERP.Application.Common;
+using NextGenBytes.ERP.Application.Common.Interfaces;
 using NextGenBytes.ERP.Application.Payroll.DTOs;
 using NextGenBytes.ERP.Application.Payroll.Interfaces;
 using NextGenBytes.ERP.Domain.Payroll;
@@ -10,10 +11,12 @@ namespace NextGenBytes.ERP.Infrastructure.Payroll.Services;
 public sealed class EmployeeService : IEmployeeService
 {
     private readonly AppDbContext _context;
+    private readonly ISequenceService _sequenceService;
 
-    public EmployeeService(AppDbContext context)
+    public EmployeeService(AppDbContext context, ISequenceService sequenceService)
     {
         _context = context;
+        _sequenceService = sequenceService;
     }
 
     public async Task<ApiResponse<PagedResponse<EmployeeResponse>>> GetAllAsync(
@@ -89,19 +92,34 @@ public sealed class EmployeeService : IEmployeeService
         return ApiResponse<EmployeeResponse>.Ok(employee.ToResponse());
     }
 
+    public async Task<ApiResponse<string>> PeekNextCodeAsync(CancellationToken cancellationToken = default)
+    {
+        var nextSeq = await _sequenceService.PeekNextSequenceAsync("Employee", "DEFAULT", cancellationToken);
+        var code = $"EMP-{nextSeq:D5}";
+        return ApiResponse<string>.Ok(code);
+    }
+
     public async Task<ApiResponse<EmployeeResponse>> CreateAsync(CreateEmployeeRequest request, string createdBy)
     {
         string code = request.Code?.Trim() ?? string.Empty;
 
         if (string.IsNullOrWhiteSpace(code))
         {
-            var count = await _context.Employees.CountAsync() + 1;
-            code = $"EMP-{count:D4}";
-        }
+            var nextSeq = await _sequenceService.GetNextSequenceAsync("Employee", "DEFAULT");
+            code = $"EMP-{nextSeq:D5}";
 
-        var exists = await _context.Employees.AnyAsync(x => x.Code == code);
-        if (exists)
-            return ApiResponse<EmployeeResponse>.Fail($"An employee with code '{code}' already exists.");
+            while (await _context.Employees.AnyAsync(x => x.Code == code))
+            {
+                nextSeq = await _sequenceService.GetNextSequenceAsync("Employee", "DEFAULT");
+                code = $"EMP-{nextSeq:D5}";
+            }
+        }
+        else
+        {
+            var exists = await _context.Employees.AnyAsync(x => x.Code == code);
+            if (exists)
+                return ApiResponse<EmployeeResponse>.Fail($"An employee with code '{code}' already exists.");
+        }
 
         var bioId = string.IsNullOrWhiteSpace(request.BiometricDeviceId) ? null : request.BiometricDeviceId.Trim();
         if (bioId != null)
@@ -131,6 +149,50 @@ public sealed class EmployeeService : IEmployeeService
 
         if (request.CreateContract && request.BasicRate > 0)
         {
+            ShiftDefinition? shift = null;
+            if (employee.ShiftDefinitionId.HasValue)
+            {
+                shift = await _context.ShiftDefinitions.FindAsync(employee.ShiftDefinitionId.Value);
+            }
+            else if (employee.DepartmentId.HasValue)
+            {
+                shift = await _context.ShiftDefinitions
+                    .FirstOrDefaultAsync(s => s.DepartmentId == employee.DepartmentId.Value && s.IsActive);
+            }
+
+            decimal derivedDailyShiftHours;
+            if (request.DailyShiftHours > 0)
+            {
+                derivedDailyShiftHours = request.DailyShiftHours;
+            }
+            else if (shift != null && shift.ShiftDurationMinutes > 0)
+            {
+                derivedDailyShiftHours = Math.Round((decimal)shift.ShiftDurationMinutes / 60m, 2);
+            }
+            else
+            {
+                derivedDailyShiftHours = employee.Category == "Office Staff" ? 9m : 10m;
+            }
+
+            int derivedNightShiftMinutes;
+            if (request.NightShiftMinutes > 0)
+            {
+                derivedNightShiftMinutes = request.NightShiftMinutes;
+            }
+            else if (shift != null)
+            {
+                var start = shift.NightShiftStart;
+                var end = shift.NightShiftEnd;
+                int calculatedMinutes = end <= start
+                    ? (24 * 60) - (start.Hour * 60 + start.Minute) + (end.Hour * 60 + end.Minute)
+                    : (end.Hour * 60 + end.Minute) - (start.Hour * 60 + start.Minute);
+                derivedNightShiftMinutes = calculatedMinutes > 0 ? calculatedMinutes : 840;
+            }
+            else
+            {
+                derivedNightShiftMinutes = 840;
+            }
+
             var contract = new EmployeeContract
             {
                 Id = Guid.NewGuid(),
@@ -141,8 +203,8 @@ public sealed class EmployeeService : IEmployeeService
                 AttendanceAllowance = request.AttendanceAllowance,
                 OtherAllowances = request.OtherAllowances,
                 MonthlyDivisorDays = request.MonthlyDivisorDays > 0 ? request.MonthlyDivisorDays : 30,
-                DailyShiftHours = request.DailyShiftHours > 0 ? request.DailyShiftHours : (employee.Category == "Office Staff" ? 9m : 10m),
-                NightShiftMinutes = request.NightShiftMinutes > 0 ? request.NightShiftMinutes : 840,
+                DailyShiftHours = derivedDailyShiftHours,
+                NightShiftMinutes = derivedNightShiftMinutes,
                 AbsencePolicy = request.AbsencePolicy,
                 GraceAbsentDays = request.GraceAbsentDays,
                 OvertimeEligible = request.OvertimeEligible,
@@ -240,6 +302,7 @@ public sealed class EmployeeService : IEmployeeService
     {
         var employee = await _context.Employees
             .Include(x => x.Contracts)
+            .Include(x => x.ShiftDefinition)
             .FirstOrDefaultAsync(x => x.Id == employeeId);
 
         if (employee is null)
@@ -255,6 +318,47 @@ public sealed class EmployeeService : IEmployeeService
             c.UpdatedBy = createdBy;
         }
 
+        // Auto-derive from assigned ShiftDefinition if not explicitly passed (> 0)
+        var shift = employee.ShiftDefinition;
+        if (shift == null && employee.DepartmentId.HasValue)
+        {
+            shift = await _context.ShiftDefinitions
+                .FirstOrDefaultAsync(s => s.DepartmentId == employee.DepartmentId.Value && s.IsActive);
+        }
+
+        decimal derivedDailyShiftHours;
+        if (request.DailyShiftHours > 0)
+        {
+            derivedDailyShiftHours = request.DailyShiftHours;
+        }
+        else if (shift != null && shift.ShiftDurationMinutes > 0)
+        {
+            derivedDailyShiftHours = Math.Round((decimal)shift.ShiftDurationMinutes / 60m, 2);
+        }
+        else
+        {
+            derivedDailyShiftHours = employee.Category == "Office Staff" ? 9m : 10m;
+        }
+
+        int derivedNightShiftMinutes;
+        if (request.NightShiftMinutes > 0)
+        {
+            derivedNightShiftMinutes = request.NightShiftMinutes;
+        }
+        else if (shift != null)
+        {
+            var start = shift.NightShiftStart;
+            var end = shift.NightShiftEnd;
+            int calculatedMinutes = end <= start
+                ? (24 * 60) - (start.Hour * 60 + start.Minute) + (end.Hour * 60 + end.Minute)
+                : (end.Hour * 60 + end.Minute) - (start.Hour * 60 + start.Minute);
+            derivedNightShiftMinutes = calculatedMinutes > 0 ? calculatedMinutes : 840;
+        }
+        else
+        {
+            derivedNightShiftMinutes = 840;
+        }
+
         var newContract = new EmployeeContract
         {
             Id = Guid.NewGuid(),
@@ -265,8 +369,8 @@ public sealed class EmployeeService : IEmployeeService
             AttendanceAllowance = request.AttendanceAllowance,
             OtherAllowances = request.OtherAllowances,
             MonthlyDivisorDays = request.MonthlyDivisorDays > 0 ? request.MonthlyDivisorDays : 30,
-            DailyShiftHours = request.DailyShiftHours > 0 ? request.DailyShiftHours : (employee.Category == "Office Staff" ? 9m : 10m),
-            NightShiftMinutes = request.NightShiftMinutes > 0 ? request.NightShiftMinutes : 840,
+            DailyShiftHours = derivedDailyShiftHours,
+            NightShiftMinutes = derivedNightShiftMinutes,
             AbsencePolicy = request.AbsencePolicy,
             GraceAbsentDays = request.GraceAbsentDays,
             OvertimeEligible = request.OvertimeEligible,

@@ -16,10 +16,13 @@ public sealed class SequenceService : ISequenceService
 
     public async Task<long> GetNextSequenceAsync(string entityName, string scope, CancellationToken cancellationToken = default)
     {
-        await _context.Database.ExecuteSqlRawAsync(
-            "SELECT 1 FROM Sequences WITH (UPDLOCK, ROWLOCK) WHERE EntityName = {0} AND Scope = {1}",
-            [entityName, scope],
-            cancellationToken);
+        if (_context.Database.IsRelational())
+        {
+            await _context.Database.ExecuteSqlRawAsync(
+                "SELECT 1 FROM Sequences WITH (UPDLOCK, ROWLOCK) WHERE EntityName = {0} AND Scope = {1}",
+                [entityName, scope],
+                cancellationToken);
+        }
 
         var sequence = await _context.Sequences
             .FirstOrDefaultAsync(x => x.EntityName == entityName && x.Scope == scope, cancellationToken);

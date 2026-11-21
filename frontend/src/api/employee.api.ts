@@ -19,6 +19,11 @@ export async function getEmployeeById(id: string) {
   return response.data.data
 }
 
+export async function getNextEmployeeCode() {
+  const response = await api.get<ApiResponse<string>>("/api/v1/employees/next-code")
+  return response.data.data
+}
+
 export async function createEmployee(data: CreateEmployeeRequest) {
   const response = await api.post<ApiResponse<EmployeeDto>>("/api/v1/employees", data)
   return response.data.data

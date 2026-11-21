@@ -19,6 +19,10 @@ module.exports = {
           verbatimModuleSyntax: false,
           skipLibCheck: true,
           types: ['jest', 'node'],
+          baseUrl: '.',
+          paths: {
+            '@/*': ['./src/*'],
+          },
         },
       },
     ],
