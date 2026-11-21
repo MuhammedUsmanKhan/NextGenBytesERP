@@ -5,10 +5,12 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.IdentityModel.Tokens;
 using NextGenBytes.ERP.Api.Authorization;
+using NextGenBytes.ERP.Api.Hubs;
 using NextGenBytes.ERP.Api.Middleware;
 using NextGenBytes.ERP.Api;
 using NextGenBytes.ERP.Application;
 using NextGenBytes.ERP.Application.Common.Options;
+using NextGenBytes.ERP.Application.Payroll.Interfaces;
 using NextGenBytes.ERP.Infrastructure;
 
 Env.Load();
@@ -28,6 +30,9 @@ builder.Services
     .AddApplication()
     .AddInfrastructure(builder.Configuration)
     .AddControllers();
+
+builder.Services.AddSignalR();
+builder.Services.AddSingleton<ILiveAttendanceNotifier, LiveAttendanceNotifier>();
 
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
     ?? ["http://localhost:5173", "https://localhost:5173"];
@@ -104,6 +109,7 @@ if (app.Environment.IsDevelopment())
 app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
+app.MapHub<LiveAttendanceHub>(LiveAttendanceHub.HubUrl);
 app.MapControllers();
 
 app.Run();
