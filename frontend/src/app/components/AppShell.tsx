@@ -1,8 +1,17 @@
-import { useState } from "react"
+import { useState, Suspense } from "react"
 import { Outlet } from "react-router-dom"
 import { SidebarContext } from "@/hooks/useSidebar"
 import { Sidebar } from "./Sidebar"
 import { Header } from "./Header"
+import { LivePunchToast } from "@/features/payroll/components/LivePunchToast"
+
+function RouteLoadingFallback() {
+  return (
+    <div className="flex min-h-[400px] w-full items-center justify-center">
+      <div className="h-6 w-6 animate-spin rounded-full border-2 border-slate-200 border-t-blue-600" />
+    </div>
+  )
+}
 
 export function AppShell() {
   const [collapsed, setCollapsed] = useState(false)
@@ -15,10 +24,13 @@ export function AppShell() {
           <Header />
           <main className="flex-1 p-6 lg:p-8">
             <div className="mx-auto max-w-7xl">
-              <Outlet />
+              <Suspense fallback={<RouteLoadingFallback />}>
+                <Outlet />
+              </Suspense>
             </div>
           </main>
         </div>
+        <LivePunchToast />
       </div>
     </SidebarContext.Provider>
   )

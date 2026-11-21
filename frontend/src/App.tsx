@@ -1,32 +1,37 @@
+import { lazy } from "react"
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { Toaster } from "sonner"
 import { ErrorBoundary } from "@/app/components/ErrorBoundary"
 import { AppShell } from "@/app/components/AppShell"
-import Dashboard from "@/app/routes/Dashboard"
-import Definitions from "@/app/routes/Definitions"
-import Products from "@/app/routes/Products"
-import InventoryOpeningStock from "@/app/routes/InventoryOpeningStock"
-import InventoryPage from "@/app/routes/InventoryPage"
-import InventoryTransactions from "@/app/routes/InventoryTransactions"
-import AuditLogs from "@/app/routes/AuditLogs"
 import Login from "@/app/routes/Login"
-import Users from "@/app/routes/Users"
-import Roles from "@/app/routes/Roles"
-import Sales from "@/app/routes/Sales"
-import SalesOrderForm from "@/app/routes/SalesOrderForm"
-import SalesOrderView from "@/app/routes/SalesOrderView"
-import Purchases from "@/app/routes/Purchases"
-import Reports from "@/app/routes/Reports"
-import Settings from "@/app/routes/Settings"
 import { AuthInit } from "@/app/components/AuthInit"
 import { ProtectedRoute, GuestRoute } from "@/routes/ProtectedRoute"
 import { ModuleRoute } from "@/routes/ModuleRoute"
-import EmployeeListPage from "@/features/payroll/components/EmployeeListPage"
-import AttendancePage from "@/features/payroll/components/AttendancePage"
-import LoansPage from "@/features/payroll/components/LoansPage"
-import PayrollRunsPage from "@/features/payroll/components/PayrollRunsPage"
-import PayrollReportsPage from "@/features/payroll/components/PayrollReportsPage"
+
+// Route-level code-splitting (Lazy loading heavy feature chunks)
+const Dashboard = lazy(() => import("@/app/routes/Dashboard"))
+const Definitions = lazy(() => import("@/app/routes/Definitions"))
+const Products = lazy(() => import("@/app/routes/Products"))
+const InventoryOpeningStock = lazy(() => import("@/app/routes/InventoryOpeningStock"))
+const InventoryPage = lazy(() => import("@/app/routes/InventoryPage"))
+const InventoryTransactions = lazy(() => import("@/app/routes/InventoryTransactions"))
+const AuditLogs = lazy(() => import("@/app/routes/AuditLogs"))
+const Users = lazy(() => import("@/app/routes/Users"))
+const Roles = lazy(() => import("@/app/routes/Roles"))
+const Sales = lazy(() => import("@/app/routes/Sales"))
+const SalesOrderForm = lazy(() => import("@/app/routes/SalesOrderForm"))
+const SalesOrderView = lazy(() => import("@/app/routes/SalesOrderView"))
+const Purchases = lazy(() => import("@/app/routes/Purchases"))
+const Reports = lazy(() => import("@/app/routes/Reports"))
+const Settings = lazy(() => import("@/app/routes/Settings"))
+
+// Payroll module chunks
+const EmployeeListPage = lazy(() => import("@/features/payroll/components/EmployeeListPage"))
+const AttendancePage = lazy(() => import("@/features/payroll/components/AttendancePage"))
+const LoansPage = lazy(() => import("@/features/payroll/components/LoansPage"))
+const PayrollRunsPage = lazy(() => import("@/features/payroll/components/PayrollRunsPage"))
+const PayrollReportsPage = lazy(() => import("@/features/payroll/components/PayrollReportsPage"))
 
 const queryClient = new QueryClient({
   defaultOptions: {
