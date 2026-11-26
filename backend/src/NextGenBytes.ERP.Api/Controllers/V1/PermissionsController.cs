@@ -6,6 +6,7 @@ namespace NextGenBytes.ERP.Api.Controllers.V1;
 
 [ApiController]
 [Route("api/v1/permissions")]
+[ModuleGate("Administration")]
 public sealed class PermissionsController : ControllerBase
 {
     private readonly IRoleManagementService _roleManagementService;

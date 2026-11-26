@@ -10,6 +10,7 @@ namespace NextGenBytes.ERP.Api.Controllers.V1;
 [ApiController]
 [Route("api/v1/definitions")]
 [Authorize]
+[ModuleGate("Definitions")]
 public sealed class DefinitionsController : ControllerBase
 {
     private readonly IMainCategoryService _mainCategoryService;

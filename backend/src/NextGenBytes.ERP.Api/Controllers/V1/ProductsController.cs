@@ -23,6 +23,7 @@ public sealed class ProductsController : ControllerBase
     private string CurrentUser => User.Identity?.Name ?? "system";
 
     [HttpGet]
+    [RequirePermission("Products.View")]
     [EndpointSummary("List products (paginated)")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -38,6 +39,7 @@ public sealed class ProductsController : ControllerBase
     }
 
     [HttpGet("{id:guid}")]
+    [RequirePermission("Products.View")]
     [EndpointSummary("Get product by ID")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -51,6 +53,7 @@ public sealed class ProductsController : ControllerBase
     }
 
     [HttpGet("next-code")]
+    [RequirePermission("Products.View")]
     [EndpointSummary("Preview the next auto-generated product code for a product type")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -64,6 +67,7 @@ public sealed class ProductsController : ControllerBase
     }
 
     [HttpPost]
+    [RequirePermission("Products.Manage")]
     [EndpointSummary("Create a product (ProductCode auto-generated)")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -71,10 +75,13 @@ public sealed class ProductsController : ControllerBase
     public async Task<IActionResult> Create([FromBody] CreateProductRequest request)
     {
         var result = await _productService.CreateAsync(request, CurrentUser);
+        if (!result.Success)
+            return BadRequest(result);
         return Ok(result);
     }
 
     [HttpPut("{id:guid}")]
+    [RequirePermission("Products.Manage")]
     [EndpointSummary("Update a product (ProductCode cannot be changed)")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -89,6 +96,7 @@ public sealed class ProductsController : ControllerBase
     }
 
     [HttpPatch("{id:guid}/status")]
+    [RequirePermission("Products.Manage")]
     [EndpointSummary("Update product status")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -103,6 +111,7 @@ public sealed class ProductsController : ControllerBase
     }
 
     [HttpDelete("{id:guid}")]
+    [RequirePermission("Products.Manage")]
     [EndpointSummary("Soft delete a product")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]

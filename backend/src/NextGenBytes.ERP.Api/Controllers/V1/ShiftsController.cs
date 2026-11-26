@@ -23,6 +23,7 @@ public sealed class ShiftsController : ControllerBase
     private string CurrentUser => User.Identity?.Name ?? "system";
 
     [HttpGet]
+    [RequirePermission("Payroll.View")]
     [EndpointSummary("Get all shift definitions")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -33,6 +34,7 @@ public sealed class ShiftsController : ControllerBase
     }
 
     [HttpGet("{id:guid}")]
+    [RequirePermission("Payroll.View")]
     [EndpointSummary("Get shift definition by ID")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -47,6 +49,7 @@ public sealed class ShiftsController : ControllerBase
     }
 
     [HttpPost]
+    [RequirePermission("Payroll.Manage")]
     [EndpointSummary("Create new shift definition")]
     [ProducesResponseType(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -61,6 +64,7 @@ public sealed class ShiftsController : ControllerBase
     }
 
     [HttpPut("{id:guid}")]
+    [RequirePermission("Payroll.Manage")]
     [EndpointSummary("Update existing shift definition")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -76,6 +80,7 @@ public sealed class ShiftsController : ControllerBase
     }
 
     [HttpDelete("{id:guid}")]
+    [RequirePermission("Payroll.Manage")]
     [EndpointSummary("Delete shift definition")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]

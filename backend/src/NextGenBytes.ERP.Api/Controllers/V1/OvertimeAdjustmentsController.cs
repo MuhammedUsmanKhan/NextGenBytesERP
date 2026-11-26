@@ -23,6 +23,7 @@ public sealed class OvertimeAdjustmentsController : ControllerBase
     private string CurrentUser => User.Identity?.Name ?? "system";
 
     [HttpGet]
+    [RequirePermission("Payroll.View")]
     [EndpointSummary("Get monthly manual overtime adjustments")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetAdjustments([FromQuery] string monthYear, [FromQuery] Guid? employeeId)
@@ -32,6 +33,7 @@ public sealed class OvertimeAdjustmentsController : ControllerBase
     }
 
     [HttpPost]
+    [RequirePermission("OvertimeAdjustment.Manage")]
     [EndpointSummary("Create monthly manual overtime adjustment")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -45,6 +47,7 @@ public sealed class OvertimeAdjustmentsController : ControllerBase
     }
 
     [HttpPost("{id:guid}/approve")]
+    [RequirePermission("OvertimeAdjustment.Manage")]
     [EndpointSummary("Approve monthly overtime adjustment")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -58,6 +61,7 @@ public sealed class OvertimeAdjustmentsController : ControllerBase
     }
 
     [HttpPost("{id:guid}/reject")]
+    [RequirePermission("OvertimeAdjustment.Manage")]
     [EndpointSummary("Reject monthly overtime adjustment")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]

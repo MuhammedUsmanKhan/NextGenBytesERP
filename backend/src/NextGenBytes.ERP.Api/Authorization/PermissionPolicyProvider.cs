@@ -18,6 +18,7 @@ public sealed class PermissionPolicyProvider : IAuthorizationPolicyProvider
         {
             var permissionName = policyName["Permission:".Length..];
             var policy = new AuthorizationPolicyBuilder()
+                .RequireAuthenticatedUser()
                 .AddRequirements(new PermissionRequirement(permissionName))
                 .Build();
 

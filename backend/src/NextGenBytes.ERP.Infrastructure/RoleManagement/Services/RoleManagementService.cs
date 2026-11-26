@@ -5,6 +5,7 @@ using NextGenBytes.ERP.Application.RoleManagement.Interfaces;
 using NextGenBytes.ERP.Domain.Authentication;
 using NextGenBytes.ERP.Infrastructure.Identity;
 using NextGenBytes.ERP.Infrastructure.Persistence;
+using NextGenBytes.ERP.Infrastructure.Persistence.Seed;
 
 namespace NextGenBytes.ERP.Infrastructure.RoleManagement.Services;
 
@@ -38,22 +39,25 @@ public sealed class RoleManagementService : IRoleManagementService
         var roles = await _context.Roles
             .AsNoTracking()
             .OrderBy(r => r.Name)
+            .Select(r => new { r.Id, r.Name, r.Description })
             .ToListAsync();
 
-        var roleDtos = new List<RoleDto>();
+        var permsByRole = await _context.RolePermissions
+            .AsNoTracking()
+            .Select(rp => new { rp.RoleId, PermissionName = rp.Permission.Name })
+            .ToListAsync();
 
-        foreach (var role in roles)
-        {
-            var permissionNames = await _context.RolePermissions
-                .AsNoTracking()
-                .Where(rp => rp.RoleId == role.Id)
-                .Select(rp => rp.Permission.Name)
-                .ToListAsync();
+        var permLookup = permsByRole
+            .GroupBy(x => x.RoleId)
+            .ToDictionary(g => g.Key, g => g.Select(x => x.PermissionName).ToList());
 
-            roleDtos.Add(new RoleDto(role.Id, role.Name!, role.Description, permissionNames));
-        }
-
-        return roleDtos;
+        return roles
+            .Select(r => new RoleDto(
+                r.Id,
+                r.Name!,
+                r.Description,
+                permLookup.GetValueOrDefault(r.Id, [])))
+            .ToList();
     }
 
     public async Task<RoleDto> CreateRoleAsync(CreateRoleRequest request)
@@ -67,8 +71,8 @@ public sealed class RoleManagementService : IRoleManagementService
         var role = new ApplicationRole
         {
             Id = Guid.NewGuid(),
-            Name = request.Name,
-            NormalizedName = request.Name.ToUpperInvariant(),
+            Name = request.Name.Trim(),
+            NormalizedName = request.Name.Trim().ToUpperInvariant(),
             Description = request.Description
         };
 
@@ -90,12 +94,33 @@ public sealed class RoleManagementService : IRoleManagementService
             throw new KeyNotFoundException($"Role with ID '{roleId}' not found.");
         }
 
+        if (IsProtectedAdminRole(role))
+        {
+            throw new InvalidOperationException("Built-in Admin role permissions cannot be modified.");
+        }
+
+        var distinctPermissionIds = request.PermissionIds.Distinct().ToList();
+        if (distinctPermissionIds.Count == 0)
+            return;
+
+        var validPermissionIds = await _context.Permissions
+            .AsNoTracking()
+            .Where(p => distinctPermissionIds.Contains(p.Id))
+            .Select(p => p.Id)
+            .ToListAsync();
+
+        var missing = distinctPermissionIds.Except(validPermissionIds).ToList();
+        if (missing.Count > 0)
+        {
+            throw new KeyNotFoundException($"One or more permission IDs do not exist: {string.Join(", ", missing)}");
+        }
+
         var existingPermissions = await _context.RolePermissions
             .Where(rp => rp.RoleId == roleId)
             .Select(rp => rp.PermissionId)
             .ToListAsync();
 
-        var newPermissions = request.PermissionIds
+        var newPermissions = distinctPermissionIds
             .Where(pid => !existingPermissions.Contains(pid))
             .Select(pid => new RolePermission(roleId, pid))
             .ToList();
@@ -104,11 +129,23 @@ public sealed class RoleManagementService : IRoleManagementService
         {
             _context.RolePermissions.AddRange(newPermissions);
             await _context.SaveChangesAsync();
+            await RevokeTokensForRoleAsync(roleId, "Role permissions updated");
         }
     }
 
     public async Task RemovePermissionFromRoleAsync(Guid roleId, Guid permissionId)
     {
+        var role = await _roleManager.FindByIdAsync(roleId.ToString());
+        if (role is null)
+        {
+            throw new KeyNotFoundException($"Role with ID '{roleId}' not found.");
+        }
+
+        if (IsProtectedAdminRole(role))
+        {
+            throw new InvalidOperationException("Built-in Admin role permissions cannot be removed.");
+        }
+
         var rolePermission = await _context.RolePermissions
             .FirstOrDefaultAsync(rp => rp.RoleId == roleId && rp.PermissionId == permissionId);
 
@@ -119,32 +156,40 @@ public sealed class RoleManagementService : IRoleManagementService
 
         _context.RolePermissions.Remove(rolePermission);
         await _context.SaveChangesAsync();
+        await RevokeTokensForRoleAsync(roleId, "Role permission removed");
     }
 
-    public async Task AssignRolesToUserAsync(Guid userId, AssignRolesRequest request)
+    public async Task AssignRolesToUserAsync(Guid userId, AssignRolesRequest request, Guid? actorUserId = null)
     {
+        if (actorUserId.HasValue && actorUserId.Value == userId)
+        {
+            throw new InvalidOperationException("Users cannot modify their own role assignments.");
+        }
+
         var user = await _userManager.FindByIdAsync(userId.ToString());
         if (user is null)
         {
             throw new KeyNotFoundException($"User with ID '{userId}' not found.");
         }
 
-        var currentRoles = await _userManager.GetRolesAsync(user);
-        var rolesToAdd = new List<string>();
+        var distinctRoleIds = request.RoleIds.Distinct().ToList();
+        var roles = await _context.Roles
+            .AsNoTracking()
+            .Where(r => distinctRoleIds.Contains(r.Id))
+            .ToListAsync();
 
-        foreach (var roleId in request.RoleIds)
+        var foundIds = roles.Select(r => r.Id).ToHashSet();
+        var missingRoleId = distinctRoleIds.FirstOrDefault(id => !foundIds.Contains(id));
+        if (missingRoleId != Guid.Empty)
         {
-            var role = await _roleManager.FindByIdAsync(roleId.ToString());
-            if (role is null)
-            {
-                throw new KeyNotFoundException($"Role with ID '{roleId}' not found.");
-            }
-
-            if (!currentRoles.Contains(role.Name!))
-            {
-                rolesToAdd.Add(role.Name!);
-            }
+            throw new KeyNotFoundException($"Role with ID '{missingRoleId}' not found.");
         }
+
+        var currentRoles = await _userManager.GetRolesAsync(user);
+        var rolesToAdd = roles
+            .Where(r => r.Name != null && !currentRoles.Contains(r.Name))
+            .Select(r => r.Name!)
+            .ToList();
 
         if (rolesToAdd.Count != 0)
         {
@@ -154,11 +199,19 @@ public sealed class RoleManagementService : IRoleManagementService
                 var errors = string.Join("; ", result.Errors.Select(e => e.Description));
                 throw new InvalidOperationException($"Failed to assign roles: {errors}");
             }
+
+            await _userManager.UpdateSecurityStampAsync(user);
+            await RevokeUserRefreshTokensAsync(user.Id, "User roles updated");
         }
     }
 
-    public async Task RemoveRoleFromUserAsync(Guid userId, Guid roleId)
+    public async Task RemoveRoleFromUserAsync(Guid userId, Guid roleId, Guid? actorUserId = null)
     {
+        if (actorUserId.HasValue && actorUserId.Value == userId)
+        {
+            throw new InvalidOperationException("Users cannot remove their own role assignments.");
+        }
+
         var user = await _userManager.FindByIdAsync(userId.ToString());
         if (user is null)
         {
@@ -171,12 +224,24 @@ public sealed class RoleManagementService : IRoleManagementService
             throw new KeyNotFoundException($"Role with ID '{roleId}' not found.");
         }
 
+        if (IsProtectedAdminRole(role))
+        {
+            var adminCount = await _context.UserRoles.CountAsync(ur => ur.RoleId == role.Id);
+            if (adminCount <= 1)
+            {
+                throw new InvalidOperationException("Cannot remove the last Admin user.");
+            }
+        }
+
         var result = await _userManager.RemoveFromRoleAsync(user, role.Name!);
         if (!result.Succeeded)
         {
             var errors = string.Join("; ", result.Errors.Select(e => e.Description));
             throw new InvalidOperationException($"Failed to remove role: {errors}");
         }
+
+        await _userManager.UpdateSecurityStampAsync(user);
+        await RevokeUserRefreshTokensAsync(user.Id, "User role removed");
     }
 
     public async Task<List<UserDto>> GetAllUsersAsync()
@@ -184,16 +249,25 @@ public sealed class RoleManagementService : IRoleManagementService
         var users = await _userManager.Users
             .AsNoTracking()
             .OrderBy(u => u.Email)
+            .Select(u => new { u.Id, u.Email })
             .ToListAsync();
 
-        var userDtos = new List<UserDto>();
-        foreach (var user in users)
-        {
-            var roles = await _userManager.GetRolesAsync(user);
-            userDtos.Add(new UserDto(user.Id, user.Email!, [.. roles]));
-        }
+        var userRoleRows = await _context.UserRoles
+            .AsNoTracking()
+            .Join(
+                _context.Roles.AsNoTracking(),
+                ur => ur.RoleId,
+                r => r.Id,
+                (ur, r) => new { ur.UserId, RoleName = r.Name! })
+            .ToListAsync();
 
-        return userDtos;
+        var rolesByUser = userRoleRows
+            .GroupBy(x => x.UserId)
+            .ToDictionary(g => g.Key, g => g.Select(x => x.RoleName).ToList());
+
+        return users
+            .Select(u => new UserDto(u.Id, u.Email!, rolesByUser.GetValueOrDefault(u.Id, [])))
+            .ToList();
     }
 
     public async Task<List<RoleDto>> GetUserRolesAsync(Guid userId)
@@ -204,24 +278,95 @@ public sealed class RoleManagementService : IRoleManagementService
             throw new KeyNotFoundException($"User with ID '{userId}' not found.");
         }
 
-        var roleNames = await _userManager.GetRolesAsync(user);
-        var roles = await _context.Roles
+        var roles = await _context.UserRoles
             .AsNoTracking()
-            .Where(r => roleNames.Contains(r.Name!))
+            .Where(ur => ur.UserId == userId)
+            .Join(
+                _context.Roles.AsNoTracking(),
+                ur => ur.RoleId,
+                r => r.Id,
+                (ur, r) => new { r.Id, r.Name, r.Description })
             .ToListAsync();
 
-        var roleDtos = new List<RoleDto>();
-        foreach (var role in roles)
-        {
-            var permissionNames = await _context.RolePermissions
-                .AsNoTracking()
-                .Where(rp => rp.RoleId == role.Id)
-                .Select(rp => rp.Permission.Name)
-                .ToListAsync();
+        var roleIds = roles.Select(r => r.Id).ToList();
+        var permsByRole = await _context.RolePermissions
+            .AsNoTracking()
+            .Where(rp => roleIds.Contains(rp.RoleId))
+            .Select(rp => new { rp.RoleId, PermissionName = rp.Permission.Name })
+            .ToListAsync();
 
-            roleDtos.Add(new RoleDto(role.Id, role.Name!, role.Description, permissionNames));
+        var permLookup = permsByRole
+            .GroupBy(x => x.RoleId)
+            .ToDictionary(g => g.Key, g => g.Select(x => x.PermissionName).ToList());
+
+        return roles
+            .Select(r => new RoleDto(
+                r.Id,
+                r.Name!,
+                r.Description,
+                permLookup.GetValueOrDefault(r.Id, [])))
+            .ToList();
+    }
+
+    private static bool IsProtectedAdminRole(ApplicationRole role)
+        => role.Id == AuthSeedData.AdminRoleId ||
+           string.Equals(role.NormalizedName, "ADMIN", StringComparison.OrdinalIgnoreCase);
+
+    private async Task RevokeUserRefreshTokensAsync(Guid userId, string reason)
+    {
+        var now = DateTime.UtcNow;
+        if (_context.Database.IsRelational())
+        {
+            await _context.RefreshTokens
+                .Where(rt => rt.UserId == userId && !rt.IsUsed && rt.RevokedAtUtc == null && rt.ExpiresAtUtc > now)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(rt => rt.RevokedAtUtc, now)
+                    .SetProperty(rt => rt.ReasonRevoked, reason));
+            return;
         }
 
-        return roleDtos;
+        var tokens = await _context.RefreshTokens
+            .Where(rt => rt.UserId == userId && !rt.IsUsed && rt.RevokedAtUtc == null)
+            .ToListAsync();
+
+        foreach (var t in tokens)
+            t.Revoke(reason: reason);
+
+        if (tokens.Count > 0)
+            await _context.SaveChangesAsync();
+    }
+
+    private async Task RevokeTokensForRoleAsync(Guid roleId, string reason)
+    {
+        var userIds = await _context.UserRoles
+            .AsNoTracking()
+            .Where(ur => ur.RoleId == roleId)
+            .Select(ur => ur.UserId)
+            .Distinct()
+            .ToListAsync();
+
+        if (userIds.Count == 0)
+            return;
+
+        var now = DateTime.UtcNow;
+        if (_context.Database.IsRelational())
+        {
+            await _context.RefreshTokens
+                .Where(rt => userIds.Contains(rt.UserId) && !rt.IsUsed && rt.RevokedAtUtc == null && rt.ExpiresAtUtc > now)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(rt => rt.RevokedAtUtc, now)
+                    .SetProperty(rt => rt.ReasonRevoked, reason));
+            return;
+        }
+
+        var tokens = await _context.RefreshTokens
+            .Where(rt => userIds.Contains(rt.UserId) && !rt.IsUsed && rt.RevokedAtUtc == null)
+            .ToListAsync();
+
+        foreach (var t in tokens)
+            t.Revoke(reason: reason);
+
+        if (tokens.Count > 0)
+            await _context.SaveChangesAsync();
     }
 }

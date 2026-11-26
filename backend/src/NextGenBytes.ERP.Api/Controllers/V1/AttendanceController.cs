@@ -27,6 +27,7 @@ public sealed class AttendanceController : ControllerBase
     private string CurrentUser => User.Identity?.Name ?? "system";
 
     [HttpGet]
+    [RequirePermission("Payroll.View")]
     [EndpointSummary("Get attendance summary for a given month and category")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -143,6 +144,7 @@ public sealed class AttendanceController : ControllerBase
     }
 
     [HttpGet("{id:guid}/audit-history")]
+    [RequirePermission("Payroll.View")]
     [EndpointSummary("Get the change audit history for a monthly attendance summary")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -158,6 +160,7 @@ public sealed class AttendanceController : ControllerBase
     }
 
     [HttpGet("holidays")]
+    [RequirePermission("Payroll.View")]
     [EndpointSummary("Get company calendar holidays optionally filtered by monthYear (YYYY-MM)")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -171,6 +174,7 @@ public sealed class AttendanceController : ControllerBase
     }
 
     [HttpPost("holidays")]
+    [RequirePermission("Biometric.Manage")]
     [EndpointSummary("Create a new company calendar holiday")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -185,6 +189,7 @@ public sealed class AttendanceController : ControllerBase
     }
 
     [HttpDelete("holidays/{id:guid}")]
+    [RequirePermission("Biometric.Manage")]
     [EndpointSummary("Delete a company calendar holiday")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -199,6 +204,7 @@ public sealed class AttendanceController : ControllerBase
     }
 
     [HttpGet("rules")]
+    [RequirePermission("Payroll.View")]
     [EndpointSummary("Get active company-wide attendance and shift-pairing rules")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -209,6 +215,7 @@ public sealed class AttendanceController : ControllerBase
     }
 
     [HttpPut("rules")]
+    [RequirePermission("Biometric.Manage")]
     [EndpointSummary("Update company-wide attendance and shift-pairing rules")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]

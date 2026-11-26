@@ -7,6 +7,7 @@ namespace NextGenBytes.ERP.Api.Controllers.V1;
 
 [ApiController]
 [Route("api/v1/roles")]
+[ModuleGate("Administration")]
 [RequirePermission("Roles.Manage")]
 public sealed class RolesController : ControllerBase
 {

@@ -22,6 +22,7 @@ public sealed class InventoryController : ControllerBase
     private string CurrentUser => User.Identity?.Name ?? "system";
 
     [HttpGet]
+    [RequirePermission("Inventory.View")]
     [EndpointSummary("List inventory (paginated)")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -37,6 +38,7 @@ public sealed class InventoryController : ControllerBase
     }
 
     [HttpGet("{productId:guid}/{warehouseId:guid}")]
+    [RequirePermission("Inventory.View")]
     [EndpointSummary("Get inventory by product and warehouse")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -50,6 +52,7 @@ public sealed class InventoryController : ControllerBase
     }
 
     [HttpPost("opening-stock")]
+    [RequirePermission("Inventory.Manage")]
     [EndpointSummary("Create opening stock entry")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -57,10 +60,13 @@ public sealed class InventoryController : ControllerBase
     public async Task<IActionResult> CreateOpeningStock([FromBody] OpeningStockRequest request)
     {
         var result = await _inventoryService.CreateOpeningStockAsync(request, CurrentUser);
+        if (!result.Success)
+            return BadRequest(result);
         return Ok(result);
     }
 
     [HttpGet("transactions")]
+    [RequirePermission("Inventory.View")]
     [EndpointSummary("List inventory transactions (paginated)")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -78,6 +84,7 @@ public sealed class InventoryController : ControllerBase
     }
 
     [HttpGet("transactions/{id:guid}")]
+    [RequirePermission("Inventory.View")]
     [EndpointSummary("Get inventory transaction by ID")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]

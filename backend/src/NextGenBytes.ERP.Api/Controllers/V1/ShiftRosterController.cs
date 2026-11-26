@@ -22,6 +22,7 @@ public sealed class ShiftRosterController : ControllerBase
     private string CurrentUser => User.Identity?.Name ?? "system";
 
     [HttpGet]
+    [RequirePermission("Payroll.View")]
     [EndpointSummary("Get duty roster calendar assignments for a given month")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -39,6 +40,7 @@ public sealed class ShiftRosterController : ControllerBase
     }
 
     [HttpPost("bulk-assign")]
+    [RequirePermission("Payroll.Manage")]
     [EndpointSummary("Bulk assign temporary shifts to workers across dates with custom multiplier")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -55,6 +57,7 @@ public sealed class ShiftRosterController : ControllerBase
     }
 
     [HttpDelete("{id:guid}")]
+    [RequirePermission("Payroll.Manage")]
     [EndpointSummary("Remove temporary shift roster assignment")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]

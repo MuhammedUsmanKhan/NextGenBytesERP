@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Mvc;
 using NextGenBytes.ERP.Api.Authorization;
 using NextGenBytes.ERP.Application.RoleManagement.DTOs;
@@ -7,6 +8,7 @@ namespace NextGenBytes.ERP.Api.Controllers.V1;
 
 [ApiController]
 [Route("api/v1/users")]
+[ModuleGate("Administration")]
 [RequirePermission("Roles.Manage")]
 public sealed class UsersController : ControllerBase
 {
@@ -48,7 +50,7 @@ public sealed class UsersController : ControllerBase
         Guid userId,
         [FromBody] AssignRolesRequest request)
     {
-        await _roleManagementService.AssignRolesToUserAsync(userId, request);
+        await _roleManagementService.AssignRolesToUserAsync(userId, request, GetCurrentUserId());
         return NoContent();
     }
 
@@ -59,7 +61,13 @@ public sealed class UsersController : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> RemoveRole(Guid userId, Guid roleId)
     {
-        await _roleManagementService.RemoveRoleFromUserAsync(userId, roleId);
+        await _roleManagementService.RemoveRoleFromUserAsync(userId, roleId, GetCurrentUserId());
         return NoContent();
+    }
+
+    private Guid? GetCurrentUserId()
+    {
+        var raw = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
+        return Guid.TryParse(raw, out var id) ? id : null;
     }
 }

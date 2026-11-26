@@ -33,6 +33,16 @@ public static class AuthSeedData
     public static readonly Guid PermOvertimeRequestView = Guid.Parse("A1B2C3D4-E5F6-7890-0000-000000000012");
     public static readonly Guid PermOvertimeRequestApprove = Guid.Parse("A1B2C3D4-E5F6-7890-0000-000000000013");
     public static readonly Guid PermOvertimeAdjustmentManage = Guid.Parse("A1B2C3D4-E5F6-7890-0000-000000000014");
+    public static readonly Guid PermPayrollView = Guid.Parse("A1B2C3D4-E5F6-7890-0000-000000000015");
+    public static readonly Guid PermPayrollManage = Guid.Parse("A1B2C3D4-E5F6-7890-0000-000000000016");
+    public static readonly Guid PermPayrollApprove = Guid.Parse("A1B2C3D4-E5F6-7890-0000-000000000017");
+    public static readonly Guid PermPayrollOverride = Guid.Parse("A1B2C3D4-E5F6-7890-0000-000000000018");
+    public static readonly Guid PermBiometricManage = Guid.Parse("A1B2C3D4-E5F6-7890-0000-000000000019");
+    public static readonly Guid PermAuditLogsView = Guid.Parse("A1B2C3D4-E5F6-7890-0000-000000000020");
+    public static readonly Guid PermInventoryView = Guid.Parse("A1B2C3D4-E5F6-7890-0000-000000000021");
+    public static readonly Guid PermInventoryManage = Guid.Parse("A1B2C3D4-E5F6-7890-0000-000000000022");
+    public static readonly Guid PermProductsView = Guid.Parse("A1B2C3D4-E5F6-7890-0000-000000000023");
+    public static readonly Guid PermProductsManage = Guid.Parse("A1B2C3D4-E5F6-7890-0000-000000000024");
 
     public static IEnumerable<Permission> DefaultPermissions =>
     [
@@ -59,12 +69,22 @@ public static class AuthSeedData
         new(PermOvertimeRequestView, "OvertimeRequest.View", "View overtime requests and queues"),
         new(PermOvertimeRequestApprove, "OvertimeRequest.Approve", "Approve or reject overtime requests"),
         new(PermOvertimeAdjustmentManage, "OvertimeAdjustment.Manage", "Create and approve monthly overtime adjustments"),
+        new(PermPayrollView, "Payroll.View", "View employees, attendance, loans, and payroll runs"),
+        new(PermPayrollManage, "Payroll.Manage", "Create, edit, and calculate employees, shifts, loans, and draft payroll"),
+        new(PermPayrollApprove, "Payroll.Approve", "Approve and lock payroll runs"),
+        new(PermPayrollOverride, "Payroll.Override", "Approve payroll runs with unresolved attendance or overtime overrides"),
+        new(PermBiometricManage, "Biometric.Manage", "Manage biometric devices, sync logs, holidays, and attendance rules"),
+        new(PermAuditLogsView, "AuditLogs.View", "View audit trail logs"),
+        new(PermInventoryView, "Inventory.View", "View inventory balances and transactions"),
+        new(PermInventoryManage, "Inventory.Manage", "Create opening stock and manage inventory"),
+        new(PermProductsView, "Products.View", "View products"),
+        new(PermProductsManage, "Products.Manage", "Create, edit, and delete products"),
     ];
 
     public static IEnumerable<ApplicationRole> DefaultRoles =>
     [
         new() { Id = AdminRoleId, Name = "Admin", NormalizedName = "ADMIN", Description = "Full system access", ConcurrencyStamp = "e727cd96-79be-4860-9ff8-c4fcb0e267f6" },
-        new() { Id = EditorRoleId, Name = "Editor", NormalizedName = "EDITOR", Description = "Can view and edit records", ConcurrencyStamp = "0002ffa9-791c-4d5a-874c-450a380349e4" },
+        new() { Id = EditorRoleId, Name = "Editor", NormalizedName = "EDITOR", Description = "Can view and edit standard operational records", ConcurrencyStamp = "0002ffa9-791c-4d5a-874c-450a380349e4" },
         new() { Id = ViewerRoleId, Name = "Viewer", NormalizedName = "VIEWER", Description = "Read-only access", ConcurrencyStamp = "8d31f82b-ad70-4602-a000-23e1e7f5d4f2" },
     ];
 
@@ -94,12 +114,21 @@ public static class AuthSeedData
         new(AdminRoleId, PermOvertimeRequestView),
         new(AdminRoleId, PermOvertimeRequestApprove),
         new(AdminRoleId, PermOvertimeAdjustmentManage),
+        new(AdminRoleId, PermPayrollView),
+        new(AdminRoleId, PermPayrollManage),
+        new(AdminRoleId, PermPayrollApprove),
+        new(AdminRoleId, PermPayrollOverride),
+        new(AdminRoleId, PermBiometricManage),
+        new(AdminRoleId, PermAuditLogsView),
+        new(AdminRoleId, PermInventoryView),
+        new(AdminRoleId, PermInventoryManage),
+        new(AdminRoleId, PermProductsView),
+        new(AdminRoleId, PermProductsManage),
 
-        // Editor — view + edit
+        // Editor — standard operational edits (excludes user/role admin, payroll approve/override, OT approval/adjustments, attendance override)
         new(EditorRoleId, PermOrdersView),
         new(EditorRoleId, PermOrdersEdit),
         new(EditorRoleId, PermUsersView),
-        new(EditorRoleId, PermUsersEdit),
         new(EditorRoleId, PermDefinitionsView),
         new(EditorRoleId, PermDefinitionsEdit),
         new(EditorRoleId, PermVendorView),
@@ -108,14 +137,15 @@ public static class AuthSeedData
         new(EditorRoleId, PermCustomerView),
         new(EditorRoleId, PermCustomerCreate),
         new(EditorRoleId, PermCustomerUpdate),
-        new(EditorRoleId, PermAttendanceOverride),
+        new(EditorRoleId, PermInventoryView),
+        new(EditorRoleId, PermInventoryManage),
+        new(EditorRoleId, PermProductsView),
+        new(EditorRoleId, PermProductsManage),
+        new(EditorRoleId, PermPayrollView),
         new(EditorRoleId, PermOvertimePolicyView),
-        new(EditorRoleId, PermOvertimePolicyManage),
         new(EditorRoleId, PermOvertimeRequestView),
-        new(EditorRoleId, PermOvertimeRequestApprove),
-        new(EditorRoleId, PermOvertimeAdjustmentManage),
 
-        // Viewer — view only
+        // Viewer — read-only view permissions (excludes AuditLogs.View)
         new(ViewerRoleId, PermOrdersView),
         new(ViewerRoleId, PermUsersView),
         new(ViewerRoleId, PermDefinitionsView),
@@ -123,6 +153,9 @@ public static class AuthSeedData
         new(ViewerRoleId, PermCustomerView),
         new(ViewerRoleId, PermOvertimePolicyView),
         new(ViewerRoleId, PermOvertimeRequestView),
+        new(ViewerRoleId, PermPayrollView),
+        new(ViewerRoleId, PermInventoryView),
+        new(ViewerRoleId, PermProductsView),
     ];
 
     public static void Seed(ModelBuilder builder)

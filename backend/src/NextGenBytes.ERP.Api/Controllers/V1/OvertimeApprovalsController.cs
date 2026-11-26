@@ -23,6 +23,7 @@ public sealed class OvertimeApprovalsController : ControllerBase
     private string CurrentUser => User.Identity?.Name ?? "system";
 
     [HttpGet]
+    [RequirePermission("OvertimeRequest.View")]
     [EndpointSummary("Get overtime requests with optional filters")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetRequests([FromQuery] OvertimeRequestFilter filter)
@@ -32,6 +33,7 @@ public sealed class OvertimeApprovalsController : ControllerBase
     }
 
     [HttpPost("pre-approval")]
+    [RequirePermission("OvertimeRequest.Approve")]
     [EndpointSummary("Create pre-approved overtime request authorization")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -45,6 +47,7 @@ public sealed class OvertimeApprovalsController : ControllerBase
     }
 
     [HttpPost("{id:guid}/approve")]
+    [RequirePermission("OvertimeRequest.Approve")]
     [EndpointSummary("Approve single overtime request")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -58,6 +61,7 @@ public sealed class OvertimeApprovalsController : ControllerBase
     }
 
     [HttpPost("{id:guid}/reject")]
+    [RequirePermission("OvertimeRequest.Approve")]
     [EndpointSummary("Reject single overtime request")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -71,6 +75,7 @@ public sealed class OvertimeApprovalsController : ControllerBase
     }
 
     [HttpPost("bulk-approve")]
+    [RequirePermission("OvertimeRequest.Approve")]
     [EndpointSummary("Bulk approve overtime requests")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -84,6 +89,7 @@ public sealed class OvertimeApprovalsController : ControllerBase
     }
 
     [HttpPost("bulk-reject")]
+    [RequirePermission("OvertimeRequest.Approve")]
     [EndpointSummary("Bulk reject overtime requests")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]

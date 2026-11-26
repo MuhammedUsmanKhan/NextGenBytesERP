@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using NextGenBytes.ERP.Api.Authorization;
 using NextGenBytes.ERP.Application.Common;
 using NextGenBytes.ERP.Domain.Audit;
 using NextGenBytes.ERP.Infrastructure.Persistence;
@@ -10,6 +11,8 @@ namespace NextGenBytes.ERP.Api.Controllers.V1;
 [ApiController]
 [Route("api/v1/audit-logs")]
 [Authorize]
+[ModuleGate("AuditLogs")]
+[RequirePermission("AuditLogs.View")]
 public sealed class AuditLogsController : ControllerBase
 {
     private readonly AppDbContext _context;
@@ -32,6 +35,8 @@ public sealed class AuditLogsController : ControllerBase
         [FromQuery] DateTime? dateFrom = null,
         [FromQuery] DateTime? dateTo = null)
     {
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 100);
         var query = _context.AuditLogs.AsNoTracking();
 
         if (!string.IsNullOrWhiteSpace(entity))

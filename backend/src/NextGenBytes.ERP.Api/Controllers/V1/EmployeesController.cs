@@ -23,6 +23,7 @@ public sealed class EmployeesController : ControllerBase
     private string CurrentUser => User.Identity?.Name ?? "system";
 
     [HttpGet]
+    [RequirePermission("Payroll.View")]
     [EndpointSummary("List employees (paginated with filters)")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -39,6 +40,7 @@ public sealed class EmployeesController : ControllerBase
     }
 
     [HttpGet("next-code")]
+    [RequirePermission("Payroll.View")]
     [EndpointSummary("Peek the next auto-generated Employee Code (e.g. EMP-00001)")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -49,6 +51,7 @@ public sealed class EmployeesController : ControllerBase
     }
 
     [HttpGet("{id:guid}")]
+    [RequirePermission("Payroll.View")]
     [EndpointSummary("Get employee by ID")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -63,6 +66,7 @@ public sealed class EmployeesController : ControllerBase
     }
 
     [HttpPost]
+    [RequirePermission("Payroll.Manage")]
     [EndpointSummary("Create employee with optional initial contract")]
     [ProducesResponseType(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -77,6 +81,7 @@ public sealed class EmployeesController : ControllerBase
     }
 
     [HttpPut("{id:guid}")]
+    [RequirePermission("Payroll.Manage")]
     [EndpointSummary("Update employee profile")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -92,6 +97,7 @@ public sealed class EmployeesController : ControllerBase
     }
 
     [HttpDelete("{id:guid}")]
+    [RequirePermission("Payroll.Manage")]
     [EndpointSummary("Soft delete employee")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -106,6 +112,7 @@ public sealed class EmployeesController : ControllerBase
     }
 
     [HttpPost("{id:guid}/contracts")]
+    [RequirePermission("Payroll.Manage")]
     [EndpointSummary("Add new active contract for employee (supersedes existing)")]
     [ProducesResponseType(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -121,6 +128,7 @@ public sealed class EmployeesController : ControllerBase
     }
 
     [HttpGet("{id:guid}/contracts")]
+    [RequirePermission("Payroll.View")]
     [EndpointSummary("Get contract history for employee")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]

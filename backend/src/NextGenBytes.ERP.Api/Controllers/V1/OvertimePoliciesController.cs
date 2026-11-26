@@ -23,6 +23,7 @@ public sealed class OvertimePoliciesController : ControllerBase
     private string CurrentUser => User.Identity?.Name ?? "system";
 
     [HttpGet]
+    [RequirePermission("OvertimePolicy.View")]
     [EndpointSummary("Get all overtime policies")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetAll()
@@ -32,6 +33,7 @@ public sealed class OvertimePoliciesController : ControllerBase
     }
 
     [HttpGet("{id:guid}")]
+    [RequirePermission("OvertimePolicy.View")]
     [EndpointSummary("Get overtime policy by ID")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -45,6 +47,7 @@ public sealed class OvertimePoliciesController : ControllerBase
     }
 
     [HttpPost]
+    [RequirePermission("OvertimePolicy.Manage")]
     [EndpointSummary("Create new overtime policy")]
     [ProducesResponseType(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -58,6 +61,7 @@ public sealed class OvertimePoliciesController : ControllerBase
     }
 
     [HttpPut("{id:guid}")]
+    [RequirePermission("OvertimePolicy.Manage")]
     [EndpointSummary("Update overtime policy")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -71,6 +75,7 @@ public sealed class OvertimePoliciesController : ControllerBase
     }
 
     [HttpDelete("{id:guid}")]
+    [RequirePermission("OvertimePolicy.Manage")]
     [EndpointSummary("Delete overtime policy")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -84,6 +89,7 @@ public sealed class OvertimePoliciesController : ControllerBase
     }
 
     [HttpGet("resolve")]
+    [RequirePermission("OvertimePolicy.View")]
     [EndpointSummary("Resolve effective overtime policy for an employee on a given date")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IActionResult> Resolve([FromQuery] Guid employeeId, [FromQuery] DateOnly workDate)
@@ -93,6 +99,7 @@ public sealed class OvertimePoliciesController : ControllerBase
     }
 
     [HttpPost("assign-employee")]
+    [RequirePermission("OvertimePolicy.Manage")]
     [EndpointSummary("Assign effective-dated overtime policy to an employee")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -106,6 +113,7 @@ public sealed class OvertimePoliciesController : ControllerBase
     }
 
     [HttpPost("assign-department/{departmentId:guid}")]
+    [RequirePermission("OvertimePolicy.Manage")]
     [EndpointSummary("Assign default overtime policy to a department")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]

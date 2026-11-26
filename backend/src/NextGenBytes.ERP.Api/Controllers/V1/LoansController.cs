@@ -24,6 +24,7 @@ public sealed class LoansController : ControllerBase
     private string CurrentUser => User.Identity?.Name ?? "system";
 
     [HttpGet]
+    [RequirePermission("Payroll.View")]
     [EndpointSummary("List advances and loans (paginated with filters)")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -39,6 +40,7 @@ public sealed class LoansController : ControllerBase
     }
 
     [HttpGet("{id:guid}")]
+    [RequirePermission("Payroll.View")]
     [EndpointSummary("Get loan/advance record by ID")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -53,6 +55,7 @@ public sealed class LoansController : ControllerBase
     }
 
     [HttpPost]
+    [RequirePermission("Payroll.Manage")]
     [EndpointSummary("Disburse salary advance or term loan")]
     [ProducesResponseType(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -67,6 +70,7 @@ public sealed class LoansController : ControllerBase
     }
 
     [HttpPut("{id:guid}")]
+    [RequirePermission("Payroll.Manage")]
     [EndpointSummary("Update loan terms, monthly deduction, or balance")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -82,6 +86,7 @@ public sealed class LoansController : ControllerBase
     }
 
     [HttpDelete("{id:guid}")]
+    [RequirePermission("Payroll.Manage")]
     [EndpointSummary("Delete loan/advance record")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -96,6 +101,7 @@ public sealed class LoansController : ControllerBase
     }
 
     [HttpGet("employee/{employeeId:guid}")]
+    [RequirePermission("Payroll.View")]
     [EndpointSummary("Get active loans and advances for a specific employee")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]

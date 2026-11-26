@@ -23,6 +23,7 @@ public sealed class SalesOrdersController : ControllerBase
     private string CurrentUser => User.Identity?.Name ?? "system";
 
     [HttpGet]
+    [RequirePermission("Orders.View")]
     [EndpointSummary("List sales orders (paginated)")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -37,6 +38,7 @@ public sealed class SalesOrdersController : ControllerBase
     }
 
     [HttpGet("{id:guid}")]
+    [RequirePermission("Orders.View")]
     [EndpointSummary("Get sales order by ID")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -50,6 +52,7 @@ public sealed class SalesOrdersController : ControllerBase
     }
 
     [HttpPost]
+    [RequirePermission("Orders.Edit")]
     [EndpointSummary("Create a sales order")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -63,6 +66,7 @@ public sealed class SalesOrdersController : ControllerBase
     }
 
     [HttpPut("{id:guid}")]
+    [RequirePermission("Orders.Edit")]
     [EndpointSummary("Update a sales order (Open only)")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -81,6 +85,7 @@ public sealed class SalesOrdersController : ControllerBase
     }
 
     [HttpPatch("{id:guid}/close")]
+    [RequirePermission("Orders.Edit")]
     [EndpointSummary("Close a sales order (Open only)")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -99,6 +104,7 @@ public sealed class SalesOrdersController : ControllerBase
     }
 
     [HttpDelete("{id:guid}")]
+    [RequirePermission("Orders.Delete")]
     [EndpointSummary("Soft delete a sales order (Open only)")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]

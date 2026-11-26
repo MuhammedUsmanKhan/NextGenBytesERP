@@ -23,6 +23,7 @@ public sealed class PayrollRunsController : ControllerBase
     private string CurrentUser => User.Identity?.Name ?? "system";
 
     [HttpGet]
+    [RequirePermission("Payroll.View")]
     [EndpointSummary("List payroll runs (paginated with month/year filter)")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -36,6 +37,7 @@ public sealed class PayrollRunsController : ControllerBase
     }
 
     [HttpGet("{id:guid}")]
+    [RequirePermission("Payroll.View")]
     [EndpointSummary("Get payroll run detail with all payslips and denomination breakdown")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -50,6 +52,7 @@ public sealed class PayrollRunsController : ControllerBase
     }
 
     [HttpPost]
+    [RequirePermission("Payroll.Manage")]
     [EndpointSummary("Execute or recalculate a payroll run for a month")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -64,12 +67,18 @@ public sealed class PayrollRunsController : ControllerBase
     }
 
     [HttpPost("{id:guid}/approve")]
+    [RequirePermission("Payroll.Approve")]
     [EndpointSummary("Approve and lock a payroll run (deducts loan balances, validates attendance exceptions)")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     public async Task<IActionResult> Approve(Guid id, [FromQuery] bool allowOverride = false)
     {
+        if (allowOverride && !User.HasClaim("permission", "Payroll.Override"))
+        {
+            return Forbid();
+        }
+
         var result = await _payrollRunService.ApproveRunAsync(id, CurrentUser, allowOverride);
         if (!result.Success)
             return BadRequest(result);
@@ -78,6 +87,7 @@ public sealed class PayrollRunsController : ControllerBase
     }
 
     [HttpDelete("{id:guid}")]
+    [RequirePermission("Payroll.Manage")]
     [EndpointSummary("Delete a draft payroll run")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
