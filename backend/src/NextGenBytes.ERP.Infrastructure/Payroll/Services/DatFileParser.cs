@@ -6,6 +6,8 @@ namespace NextGenBytes.ERP.Infrastructure.Payroll.Services;
 
 public sealed class DatFileParser : IDatFileParser
 {
+    private const int MaxDatLines = 200_000;
+
     private static readonly string[] TimestampFormats =
     [
         "yyyy-MM-dd HH:mm:ss",
@@ -14,14 +16,23 @@ public sealed class DatFileParser : IDatFileParser
         "yyyyMMddHHmmss"
     ];
 
+    public int LastDiscardedResetCount { get; private set; }
+
     public async Task<List<ParsedPunchDto>> ParseDatFileAsync(Stream fileStream, CancellationToken ct = default)
     {
+        LastDiscardedResetCount = 0;
         var results = new List<ParsedPunchDto>();
         using var reader = new StreamReader(fileStream);
 
+        int lineCount = 0;
         string? line;
         while ((line = await reader.ReadLineAsync(ct)) != null)
         {
+            if (++lineCount > MaxDatLines)
+            {
+                throw new InvalidOperationException($"Biometric upload exceeds maximum supported limit of {MaxDatLines:N0} lines per file.");
+            }
+
             if (string.IsNullOrWhiteSpace(line))
                 continue;
 
@@ -63,7 +74,10 @@ public sealed class DatFileParser : IDatFileParser
 
             // Discard battery-drain reset dates (e.g. 2000-01-01)
             if (timestamp.Year < 2020)
+            {
+                LastDiscardedResetCount++;
                 continue;
+            }
 
             var terminalId = parts.Length > 2 && int.TryParse(parts[2], out var tid) ? tid : 1;
             var punchState = parts.Length > 3 && int.TryParse(parts[3], out var ps) ? ps : 0;

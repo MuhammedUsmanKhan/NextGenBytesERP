@@ -8,6 +8,8 @@ public class Program
 {
     private const ushort CMD_CONNECT = 1000;
     private const ushort CMD_EXIT = 1001;
+    private const ushort CMD_ENABLEDEVICE = 1002;
+    private const ushort CMD_DISABLEDEVICE = 1003;
     private const ushort CMD_ATTLOG_RRQ = 13;
     private const ushort CMD_ACK_OK = 2000;
     private const ushort CMD_ACK_ERROR = 2001;
@@ -18,6 +20,8 @@ public class Program
     private static readonly object PunchLock = new();
     private static int _expectedCommKey = 0;
     private static int _port = 4370;
+    private static string _targetEmployeeId = "30"; // Defaults to MOOSA BALOCH (Biometric ID: 30, Code: EMP-LAB-017)
+    private static DateTime _testShiftDate = new DateTime(2026, 11, 25); // Clean working days (Nov 25 Wed & Nov 26 Thu)
 
     public record MockPunchRecord(string UserId, DateTime Timestamp, byte PunchState = 0, ushort WorkCode = 0);
 
@@ -89,15 +93,21 @@ public class Program
     {
         Console.ForegroundColor = ConsoleColor.Yellow;
         Console.WriteLine(@"
+Active Target Employee : " + _targetEmployeeId + @" (Matches your DB Biometric ID / Code)
+Active Test Shift Dates: " + _testShiftDate.ToString("yyyy-MM-dd") + @" (Day 1) -> " + _testShiftDate.AddDays(1).ToString("yyyy-MM-dd") + @" (Day 2)
+
 Available Test Scenarios:
-  [1] Normal Day Shift             (08:00 In, 18:00 Out - EMP-001)
-  [2] Day + Night Marathon Shift   (08:00, 18:00, 18:02, next-day 08:00 - Unscheduled Night Exception)
-  [3] Post-Night Presence Gate     (Day 2 08:00 to 18:00 -> 4h Gate + 6h Overtime)
-  [4] Rapid Duplicate Scans        (08:00:00 & 08:00:12 - Tests deduplication)
-  [5] Single Punch Missing Out     (08:00 In only - Flags MISSING_CHECKOUT)
-  [6] Unregistered Biometric ID    (User ID '9999' - Tests unmapped ID resilience)
-  [7] Instant Live Punch           (Punches current time for EMP-001)
-  [8] Toggle CommKey (Password)    (Current: " + (_expectedCommKey == 0 ? "0 / None" : _expectedCommKey.ToString()) + @")
+  [1] Normal Day Shift             (08:00 In, 18:00 Out on " + _testShiftDate.ToString("yyyy-MM-dd") + @")
+  [2] Continuous 24h Marathon      (Day 1 08:00-18:00, Night 18:02-08:00 -> UNSCHEDULED_NIGHT_SHIFT)
+  [3] Complete 34h Marathon + OT   (Day 1 + Night + Day 2 Full 10h -> 4h Gate + 6.0h Overtime at 1.5x)
+  [4] Post-Night 4h Gate Pass      (Day 1 + Night + Day 2 Gate Pass until 12:00 -> Marked Present, 0h OT)
+  [5] Rapid Duplicate Scans        (08:00:00 & 08:00:12 - Tests deduplication)
+  [6] Single Punch Missing Out     (08:00 In only - Flags MISSING_CHECKOUT)
+  [7] Unregistered Biometric ID    (User ID '9999' - Tests unmapped ID warning toast)
+  [8] Instant Live Punch           (Punches current system time right now for " + _targetEmployeeId + @")
+  [T] Change Target Employee ID    (Current: " + _targetEmployeeId + @")
+  [D] Change Shift Test Date       (Current: " + _testShiftDate.ToString("yyyy-MM-dd") + @")
+  [K] Toggle CommKey (Password)    (Current: " + (_expectedCommKey == 0 ? "0 / None" : _expectedCommKey.ToString()) + @")
   [C] Clear All Queued Punches     (Empties device buffer)
   [Q] Quit Simulator");
         Console.ResetColor();
@@ -105,73 +115,126 @@ Available Test Scenarios:
 
     private static void HandleScenario(string key)
     {
-        var today = DateTime.Today;
-
-        switch (key)
+        switch (key.ToUpperInvariant())
         {
             case "1":
                 lock (PunchLock)
                 {
-                    QueuedPunches.Add(new MockPunchRecord("EMP-001", today.AddHours(8), 0));
-                    QueuedPunches.Add(new MockPunchRecord("EMP-001", today.AddHours(18), 1));
+                    QueuedPunches.Add(new MockPunchRecord(_targetEmployeeId, _testShiftDate.AddHours(8), 0));
+                    QueuedPunches.Add(new MockPunchRecord(_targetEmployeeId, _testShiftDate.AddHours(18), 1));
                 }
-                LogSuccess("Injected Scenario A: Normal Day Shift (EMP-001 at 08:00 Check-In, 18:00 Check-Out).");
+                LogSuccess($"Injected Scenario 1: Normal Day Shift ({_targetEmployeeId} on {_testShiftDate:yyyy-MM-dd} at 08:00 In, 18:00 Out).");
                 break;
 
             case "2":
                 lock (PunchLock)
                 {
-                    QueuedPunches.Add(new MockPunchRecord("EMP-001", today.AddHours(8), 0));
-                    QueuedPunches.Add(new MockPunchRecord("EMP-001", today.AddHours(18), 1));
-                    QueuedPunches.Add(new MockPunchRecord("EMP-001", today.AddHours(18).AddMinutes(2), 0));
-                    QueuedPunches.Add(new MockPunchRecord("EMP-001", today.AddDays(1).AddHours(8), 1));
+                    // Day 1: 08:00 to 18:00
+                    QueuedPunches.Add(new MockPunchRecord(_targetEmployeeId, _testShiftDate.AddHours(8), 0));
+                    QueuedPunches.Add(new MockPunchRecord(_targetEmployeeId, _testShiftDate.AddHours(18), 1));
+                    // Night: 18:02 to Day 2 08:00
+                    QueuedPunches.Add(new MockPunchRecord(_targetEmployeeId, _testShiftDate.AddHours(18).AddMinutes(2), 0));
+                    QueuedPunches.Add(new MockPunchRecord(_targetEmployeeId, _testShiftDate.AddDays(1).AddHours(8), 1));
                 }
-                LogSuccess("Injected Scenario B: Day + Night Continuous Marathon (4 punches -> UNSCHEDULED_NIGHT_SHIFT).");
+                LogSuccess($"Injected Scenario 2: Continuous 24h Marathon ({_targetEmployeeId} on {_testShiftDate:yyyy-MM-dd} -> 4 punches -> UNSCHEDULED_NIGHT_SHIFT).");
                 break;
 
             case "3":
                 lock (PunchLock)
                 {
-                    QueuedPunches.Add(new MockPunchRecord("EMP-001", today.AddDays(1).AddHours(8), 0));
-                    QueuedPunches.Add(new MockPunchRecord("EMP-001", today.AddDays(1).AddHours(18), 1));
+                    // Day 1: 08:00 to 18:00 (10h Day Shift)
+                    QueuedPunches.Add(new MockPunchRecord(_targetEmployeeId, _testShiftDate.AddHours(8), 0));
+                    QueuedPunches.Add(new MockPunchRecord(_targetEmployeeId, _testShiftDate.AddHours(18), 1));
+                    // Night: 18:02 to Day 2 08:00 (Night Shift)
+                    QueuedPunches.Add(new MockPunchRecord(_targetEmployeeId, _testShiftDate.AddHours(18).AddMinutes(2), 0));
+                    QueuedPunches.Add(new MockPunchRecord(_targetEmployeeId, _testShiftDate.AddDays(1).AddHours(8), 1));
+                    // Day 2: 08:05 to 18:05 (10h Duty -> 4h Base Presence Gate + 6.0h Overtime!)
+                    QueuedPunches.Add(new MockPunchRecord(_targetEmployeeId, _testShiftDate.AddDays(1).AddHours(8).AddMinutes(5), 0));
+                    QueuedPunches.Add(new MockPunchRecord(_targetEmployeeId, _testShiftDate.AddDays(1).AddHours(18).AddMinutes(5), 1));
                 }
-                LogSuccess("Injected Scenario C: Day 2 Post-Night Shift (08:00 to 18:00 -> 4h Presence Gate + 6h OT).");
+                LogSuccess($"Injected Scenario 3: Complete 34h Double-Duty ({_targetEmployeeId} on {_testShiftDate:yyyy-MM-dd} & {_testShiftDate.AddDays(1):yyyy-MM-dd} -> 6 punches -> Day 2: 4h Gate + 6.0h Overtime at 1.5x).");
                 break;
 
             case "4":
                 lock (PunchLock)
                 {
-                    QueuedPunches.Add(new MockPunchRecord("EMP-001", today.AddHours(8), 0));
-                    QueuedPunches.Add(new MockPunchRecord("EMP-001", today.AddHours(8).AddSeconds(12), 0));
+                    // Day 1: 08:00 to 18:00 (10h Day Shift)
+                    QueuedPunches.Add(new MockPunchRecord(_targetEmployeeId, _testShiftDate.AddHours(8), 0));
+                    QueuedPunches.Add(new MockPunchRecord(_targetEmployeeId, _testShiftDate.AddHours(18), 1));
+                    // Night: 18:02 to Day 2 08:00 (Night Shift)
+                    QueuedPunches.Add(new MockPunchRecord(_targetEmployeeId, _testShiftDate.AddHours(18).AddMinutes(2), 0));
+                    QueuedPunches.Add(new MockPunchRecord(_targetEmployeeId, _testShiftDate.AddDays(1).AddHours(8), 1));
+                    // Day 2: 08:05 to 12:00 (4h Gate Pass completed -> Marked PRESENT, 0h Overtime, 0m Early Leave)
+                    QueuedPunches.Add(new MockPunchRecord(_targetEmployeeId, _testShiftDate.AddDays(1).AddHours(8).AddMinutes(5), 0));
+                    QueuedPunches.Add(new MockPunchRecord(_targetEmployeeId, _testShiftDate.AddDays(1).AddHours(12), 1));
                 }
-                LogSuccess("Injected Scenario D: Rapid Duplicate Scans (08:00:00 & 08:00:12).");
+                LogSuccess($"Injected Scenario 4: Post-Night 4h Gate Pass ({_targetEmployeeId} on {_testShiftDate:yyyy-MM-dd} & {_testShiftDate.AddDays(1):yyyy-MM-dd} -> 6 punches -> Day 2: Marked PRESENT, 0h Overtime, 0m Early Leave).");
                 break;
 
             case "5":
                 lock (PunchLock)
                 {
-                    QueuedPunches.Add(new MockPunchRecord("EMP-001", today.AddHours(8), 0));
+                    QueuedPunches.Add(new MockPunchRecord(_targetEmployeeId, _testShiftDate.AddHours(8), 0));
+                    QueuedPunches.Add(new MockPunchRecord(_targetEmployeeId, _testShiftDate.AddHours(8).AddSeconds(12), 0));
                 }
-                LogSuccess("Injected Scenario E: Single Punch (08:00 Check-In only -> MISSING_CHECKOUT).");
+                LogSuccess($"Injected Scenario 5: Rapid Duplicate Scans ({_targetEmployeeId} at 08:00:00 & 08:00:12).");
                 break;
 
             case "6":
                 lock (PunchLock)
                 {
-                    QueuedPunches.Add(new MockPunchRecord("9999", DateTime.Now, 0));
+                    QueuedPunches.Add(new MockPunchRecord(_targetEmployeeId, _testShiftDate.AddHours(8), 0));
                 }
-                LogSuccess("Injected Scenario F: Unregistered Biometric ID '9999'.");
+                LogSuccess($"Injected Scenario 6: Single Punch ({_targetEmployeeId} 08:00 Check-In only -> MISSING_CHECKOUT).");
                 break;
 
             case "7":
                 lock (PunchLock)
                 {
-                    QueuedPunches.Add(new MockPunchRecord("EMP-001", DateTime.Now, 0));
+                    QueuedPunches.Add(new MockPunchRecord("9999", DateTime.Now, 0));
                 }
-                LogSuccess($"Injected Live Punch right now for EMP-001 ({DateTime.Now:HH:mm:ss}).");
+                LogSuccess("Injected Scenario 7: Unregistered Biometric ID '9999' (will trigger Warning Toast).");
                 break;
 
             case "8":
+                lock (PunchLock)
+                {
+                    QueuedPunches.Add(new MockPunchRecord(_targetEmployeeId, DateTime.Now, 0));
+                }
+                LogSuccess($"Injected Live Punch right now for {_targetEmployeeId} ({DateTime.Now:HH:mm:ss}).");
+                break;
+
+            case "T":
+                Console.Write("\nEnter Employee Biometric ID or Code (e.g. 30, 34, 27, 17, 14, EMP-LAB-017): ");
+                var newId = Console.ReadLine()?.Trim();
+                if (!string.IsNullOrWhiteSpace(newId))
+                {
+                    _targetEmployeeId = newId;
+                    Console.ForegroundColor = ConsoleColor.Green;
+                    Console.WriteLine($"[CONFIG] Target Employee set to: {_targetEmployeeId}");
+                    Console.ResetColor();
+                }
+                break;
+
+            case "D":
+                Console.Write($"\nEnter Start Date for Day 1 (yyyy-MM-dd) [Current: {_testShiftDate:yyyy-MM-dd}]: ");
+                var dateInput = Console.ReadLine()?.Trim();
+                if (DateTime.TryParse(dateInput, out var parsedDate))
+                {
+                    _testShiftDate = parsedDate.Date;
+                    Console.ForegroundColor = ConsoleColor.Green;
+                    Console.WriteLine($"[CONFIG] Test Shift Start Date set to: {_testShiftDate:yyyy-MM-dd}");
+                    Console.ResetColor();
+                }
+                else
+                {
+                    Console.ForegroundColor = ConsoleColor.Red;
+                    Console.WriteLine("[ERROR] Invalid date format. Please use yyyy-MM-dd.");
+                    Console.ResetColor();
+                }
+                break;
+
+            case "K":
                 _expectedCommKey = _expectedCommKey == 0 ? 123456 : 0;
                 Console.ForegroundColor = ConsoleColor.Magenta;
                 Console.WriteLine($"[SECURITY] CommKey changed to: {(_expectedCommKey == 0 ? "0 (None)" : _expectedCommKey.ToString())}");
@@ -187,7 +250,7 @@ Available Test Scenarios:
                 break;
 
             default:
-                Console.WriteLine("Invalid option. Choose 1-8, C, or Q.");
+                Console.WriteLine("Invalid option. Choose 1-8, T, D, K, C, or Q.");
                 break;
         }
 
@@ -317,6 +380,11 @@ Available Test Scenarios:
                     Console.WriteLine($"[TCP -> CMD_ATTLOG_RRQ] Transfer completed successfully ({count} records delivered).");
                     Console.ResetColor();
                 }
+                else if (cmd == CMD_DISABLEDEVICE || cmd == CMD_ENABLEDEVICE)
+                {
+                    var ok = BuildTcpPacket(CMD_ACK_OK, sessionId, replyId++);
+                    await stream.WriteAsync(ok, ct);
+                }
                 else if (cmd == CMD_EXIT)
                 {
                     Console.ForegroundColor = ConsoleColor.DarkGray;
@@ -327,27 +395,45 @@ Available Test Scenarios:
                     await stream.WriteAsync(exitOk, ct);
                     break;
                 }
+                else
+                {
+                    var err = BuildTcpPacket(CMD_ACK_ERROR, sessionId, replyId++);
+                    await stream.WriteAsync(err, ct);
+                }
             }
         }
     }
 
     private static byte[] EncodeRecords(List<MockPunchRecord> punches)
     {
-        var buffer = new byte[punches.Count * 40];
+        // Real K40 wire format: 4-byte payload size header + sequential 40-byte TFT records
+        var buffer = new byte[4 + (punches.Count * 40)];
+        BitConverter.GetBytes(punches.Count * 40).CopyTo(buffer, 0);
+
         for (int i = 0; i < punches.Count; i++)
         {
             var p = punches[i];
-            int offset = i * 40;
+            int offset = 4 + (i * 40);
 
+            // UID: bytes 0-1 (ushort binary)
+            BitConverter.GetBytes((ushort)(i + 1)).CopyTo(buffer, offset);
+
+            // User ID: bytes 2-25 ASCII
             var idBytes = Encoding.ASCII.GetBytes(p.UserId);
-            Array.Copy(idBytes, 0, buffer, offset, Math.Min(idBytes.Length, 24));
+            Array.Copy(idBytes, 0, buffer, offset + 2, Math.Min(idBytes.Length, 24));
 
+            // Verify State: byte 26 (1 = Fingerprint)
+            buffer[offset + 26] = 1;
+
+            // Timestamp: bytes 27-30 packed uint32
             uint zkTime = EncodeZkTime(p.Timestamp);
-            BitConverter.GetBytes(zkTime).CopyTo(buffer, offset + 24);
+            BitConverter.GetBytes(zkTime).CopyTo(buffer, offset + 27);
 
-            buffer[offset + 28] = 1;
-            buffer[offset + 29] = p.PunchState;
-            BitConverter.GetBytes(p.WorkCode).CopyTo(buffer, offset + 30);
+            // Punch State: byte 31 (0 = In, 1 = Out)
+            buffer[offset + 31] = p.PunchState;
+
+            // Work Code: bytes 32-33
+            BitConverter.GetBytes(p.WorkCode).CopyTo(buffer, offset + 32);
         }
         return buffer;
     }
