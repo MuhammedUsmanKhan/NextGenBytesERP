@@ -8,6 +8,6 @@ public interface ITokenService
     string GenerateRefreshToken();
     string HashRefreshToken(string token);
     Task<RefreshToken?> ValidateRefreshTokenAsync(string tokenHash, Guid userId);
-    Task RotateRefreshTokenAsync(RefreshToken oldToken, string newTokenHash, Guid newTokenId);
+    Task RotateRefreshTokenAsync(RefreshToken oldToken, string newTokenHash, Guid newTokenId, string? ipAddress = null);
     Task RevokeTokenFamilyAsync(Guid tokenId);
 }

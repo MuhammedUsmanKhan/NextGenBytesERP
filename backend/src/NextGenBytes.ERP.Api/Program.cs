@@ -1,10 +1,13 @@
 using System.Text;
+using System.Threading.RateLimiting;
 using DotNetEnv;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.IdentityModel.Tokens;
 using NextGenBytes.ERP.Api.Authorization;
+using NextGenBytes.ERP.Api.Filters;
 using NextGenBytes.ERP.Api.Hubs;
 using NextGenBytes.ERP.Api.Middleware;
 using NextGenBytes.ERP.Api;
@@ -13,14 +16,23 @@ using NextGenBytes.ERP.Application.Common.Options;
 using NextGenBytes.ERP.Application.Payroll.Interfaces;
 using NextGenBytes.ERP.Infrastructure;
 
-Env.Load();
+var preHostEnv = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT");
+if (!string.Equals(preHostEnv, "Production", StringComparison.OrdinalIgnoreCase))
+{
+    Env.TraversePath().Load();
+}
+
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
     options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
-    options.KnownIPNetworks.Clear();
-    options.KnownProxies.Clear();
+    options.ForwardLimit = 1;
+    if (builder.Configuration.GetValue<bool>("ReverseProxy:TrustAllProxies"))
+    {
+        options.KnownIPNetworks.Clear();
+        options.KnownProxies.Clear();
+    }
 });
 
 builder.Services.Configure<ModuleOptions>(
@@ -29,21 +41,34 @@ builder.Services.Configure<ModuleOptions>(
 builder.Services
     .AddApplication()
     .AddInfrastructure(builder.Configuration)
-    .AddControllers();
+    .AddControllers(options =>
+    {
+        options.Filters.Add<FluentValidationFilter>();
+        options.Filters.Add<EnvelopeResultFilter>();
+    });
+
+builder.Services.AddResponseCompression(options =>
+{
+    options.EnableForHttps = true;
+});
 
 builder.Services.AddSignalR();
 builder.Services.AddSingleton<ILiveAttendanceNotifier, LiveAttendanceNotifier>();
 
-var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
-    ?? ["http://localhost:5173", "https://localhost:5173"];
+var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>();
+if ((allowedOrigins == null || allowedOrigins.Length == 0) && builder.Environment.IsProduction())
+{
+    throw new InvalidOperationException("FATAL: Cors:AllowedOrigins must be explicitly configured in Production.");
+}
+allowedOrigins ??= ["http://localhost:5173", "https://localhost:5173"];
 
 builder.Services.AddCors(options =>
 {
     options.AddDefaultPolicy(policy =>
     {
         policy.WithOrigins(allowedOrigins)
-              .AllowAnyHeader()
-              .AllowAnyMethod()
+              .WithHeaders("Authorization", "Content-Type", "X-Requested-With", "x-signalr-user-agent")
+              .WithMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
               .AllowCredentials();
     });
 });
@@ -51,14 +76,14 @@ builder.Services.AddCors(options =>
 var jwtSection = builder.Configuration.GetSection("Jwt");
 var jwtSecret = jwtSection["Secret"];
 
-if (string.IsNullOrEmpty(jwtSecret))
+if (string.IsNullOrWhiteSpace(jwtSecret) || Encoding.UTF8.GetByteCount(jwtSecret) < 32)
 {
-    throw new InvalidOperationException("FATAL: JWT Secret is not configured.");
+    throw new InvalidOperationException("FATAL: JWT Secret is missing or shorter than 32 bytes. Configure Jwt:Secret via environment variables or user secrets.");
 }
 
-if (builder.Environment.IsProduction() && jwtSecret.Contains("REPLACE_IN_PRODUCTION"))
+if (!builder.Environment.IsDevelopment() && jwtSecret.Contains("REPLACE_IN_PRODUCTION", StringComparison.OrdinalIgnoreCase))
 {
-    throw new InvalidOperationException("FATAL: Production JWT Secret is using default development placeholder.");
+    throw new InvalidOperationException("FATAL: JWT Secret cannot use the placeholder value outside Development.");
 }
 
 builder.Services.AddAuthentication(options =>
@@ -68,6 +93,7 @@ builder.Services.AddAuthentication(options =>
 })
 .AddJwtBearer(options =>
 {
+    options.RequireHttpsMetadata = !builder.Environment.IsDevelopment() && !builder.Environment.IsEnvironment("Testing");
     options.TokenValidationParameters = new TokenValidationParameters
     {
         ValidateIssuer = true,
@@ -79,6 +105,39 @@ builder.Services.AddAuthentication(options =>
         IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSecret)),
         ClockSkew = TimeSpan.FromMinutes(1)
     };
+    options.Events = new JwtBearerEvents
+    {
+        OnMessageReceived = context =>
+        {
+            var accessToken = context.Request.Query["access_token"];
+            var path = context.HttpContext.Request.Path;
+            if (!string.IsNullOrEmpty(accessToken) && path.StartsWithSegments(LiveAttendanceHub.HubUrl))
+            {
+                context.Token = accessToken;
+            }
+            return Task.CompletedTask;
+        }
+    };
+});
+
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    var isTesting = builder.Environment.IsEnvironment("Testing");
+
+    options.AddFixedWindowLimiter("auth", limiter =>
+    {
+        limiter.PermitLimit = isTesting ? 1000 : 20;
+        limiter.Window = TimeSpan.FromMinutes(1);
+        limiter.QueueLimit = 0;
+    });
+
+    options.AddFixedWindowLimiter("biometric-ops", limiter =>
+    {
+        limiter.PermitLimit = isTesting ? 1000 : 30;
+        limiter.Window = TimeSpan.FromMinutes(1);
+        limiter.QueueLimit = 0;
+    });
 });
 
 builder.Services.AddAuthorization();
@@ -92,13 +151,28 @@ var app = builder.Build();
 
 app.UseForwardedHeaders();
 
+if (!app.Environment.IsDevelopment() && !app.Environment.IsEnvironment("Testing"))
+{
+    app.UseHsts();
+    app.UseHttpsRedirection();
+}
+
+app.Use(async (context, next) =>
+{
+    context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+    context.Response.Headers["X-Frame-Options"] = "DENY";
+    context.Response.Headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
+    context.Response.Headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
+    await next();
+});
+
 if (app.Environment.IsDevelopment())
 {
     await DbInitializer.SeedDevelopmentDataAsync(app.Services);
 }
 
+app.UseResponseCompression();
 app.UseMiddleware<ExceptionHandlingMiddleware>();
-app.UseMiddleware<ResponseEnvelopeMiddleware>();
 
 if (app.Environment.IsDevelopment())
 {
@@ -107,9 +181,10 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseCors();
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
-app.MapHub<LiveAttendanceHub>(LiveAttendanceHub.HubUrl);
+app.MapHub<LiveAttendanceHub>(LiveAttendanceHub.HubUrl).RequireAuthorization();
 app.MapControllers();
 
 app.Run();

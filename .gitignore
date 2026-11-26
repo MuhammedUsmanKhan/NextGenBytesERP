@@ -1,6 +1,9 @@
 .vscode/
 nexuserp/
 backend/scripts/
+.env
+.env.*
+*.env
 
 # Documentation
 docs/

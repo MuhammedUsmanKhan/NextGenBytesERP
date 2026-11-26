@@ -34,9 +34,18 @@ public static class DependencyInjection
         services.AddDbContext<AppDbContext>(options =>
         {
             if (configuration.GetValue<bool>("UseInMemoryDatabase"))
+            {
                 options.UseInMemoryDatabase("AppDb");
+            }
             else
+            {
+                if (string.IsNullOrWhiteSpace(connectionString))
+                {
+                    throw new InvalidOperationException(
+                        "FATAL: ConnectionStrings:DefaultConnection is not configured. Set ConnectionStrings__DefaultConnection via environment variables, user secrets, or .env.");
+                }
                 options.UseSqlServer(connectionString);
+            }
         });
 
         services.AddIdentity<ApplicationUser, ApplicationRole>(options =>
@@ -46,6 +55,10 @@ public static class DependencyInjection
             options.Password.RequireUppercase = true;
             options.Password.RequireNonAlphanumeric = true;
             options.Password.RequiredLength = 8;
+
+            options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
+            options.Lockout.MaxFailedAccessAttempts = 5;
+            options.Lockout.AllowedForNewUsers = true;
         })
         .AddEntityFrameworkStores<AppDbContext>()
         .AddDefaultTokenProviders();
@@ -90,6 +103,7 @@ public static class DependencyInjection
         services.AddScoped<IMonthlyOvertimeAdjustmentService, MonthlyOvertimeAdjustmentService>();
 
         // ZKTeco Real-Time Biometric Services
+        services.AddSingleton<IBiometricSyncLockProvider, BiometricSyncLockProvider>();
         services.AddSingleton<IZkDeviceClient, ZkDeviceClient>();
         services.AddScoped<IZkRealtimeIngestionService, ZkRealtimeIngestionService>();
         services.AddHostedService<ZkRealtimeWorker>();

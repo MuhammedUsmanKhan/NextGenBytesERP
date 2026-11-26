@@ -25,7 +25,11 @@ public sealed class TokenService : ITokenService
 
     public string GenerateAccessToken(Guid userId, string email, IList<string> roles, IList<string> permissions)
     {
-        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_jwtSettings.Secret));
+        var secretBytes = Encoding.UTF8.GetBytes(_jwtSettings.Secret);
+        if (secretBytes.Length < 32)
+            throw new InvalidOperationException("JWT Secret must be at least 32 bytes for HS256.");
+
+        var key = new SymmetricSecurityKey(secretBytes);
         var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
 
         var claims = new List<Claim>
@@ -77,9 +81,27 @@ public sealed class TokenService : ITokenService
             .FirstOrDefaultAsync();
     }
 
-    public async Task RotateRefreshTokenAsync(RefreshToken oldToken, string newTokenHash, Guid newTokenId)
+    public async Task RotateRefreshTokenAsync(RefreshToken oldToken, string newTokenHash, Guid newTokenId, string? ipAddress = null)
     {
-        oldToken.MarkAsUsed(newTokenId);
+        if (_context.Database.IsRelational())
+        {
+            var affected = await _context.RefreshTokens
+                .Where(rt => rt.Id == oldToken.Id && !rt.IsUsed && rt.RevokedAtUtc == null)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(rt => rt.IsUsed, true)
+                    .SetProperty(rt => rt.ReplacedByTokenId, newTokenId));
+
+            if (affected != 1)
+            {
+                await RevokeTokenFamilyAsync(oldToken.Id);
+                await _context.SaveChangesAsync();
+                throw new UnauthorizedAccessException("Refresh token reuse detected. All tokens revoked. Please log in again.");
+            }
+        }
+        else
+        {
+            oldToken.MarkAsUsed(newTokenId);
+        }
 
         var newToken = new RefreshToken(
             newTokenId,
@@ -87,7 +109,10 @@ public sealed class TokenService : ITokenService
             newTokenHash,
             oldToken.DeviceInfo,
             DateTime.UtcNow,
-            DateTime.UtcNow.AddDays(_jwtSettings.RefreshTokenExpirationDays));
+            DateTime.UtcNow.AddDays(_jwtSettings.RefreshTokenExpirationDays),
+            oldToken.TokenFamilyId);
+
+        newToken.SetCreatedByIp(ipAddress);
 
         await _context.RefreshTokens.AddAsync(newToken);
     }
@@ -97,26 +122,40 @@ public sealed class TokenService : ITokenService
         var token = await _context.RefreshTokens.FindAsync(tokenId);
         if (token is null) return;
 
-        var tokensToRevoke = new List<RefreshToken> { token };
+        const string reason = "Theft detected — token family revoked";
+        var familyTokens = await _context.RefreshTokens
+            .Where(rt => rt.TokenFamilyId == token.TokenFamilyId && rt.RevokedAtUtc == null)
+            .ToListAsync();
 
+        var seenIds = new HashSet<Guid>(familyTokens.Select(t => t.Id));
+        var tokensToRevoke = new List<RefreshToken>(familyTokens);
+
+        // Also walk ReplacedByTokenId forward/backward for any legacy chains without shared TokenFamilyId
         var current = token;
         while (current.ReplacedByTokenId.HasValue)
         {
             var next = await _context.RefreshTokens.FindAsync(current.ReplacedByTokenId.Value);
             if (next is null) break;
-            tokensToRevoke.Add(next);
+            if (seenIds.Add(next.Id))
+                tokensToRevoke.Add(next);
             current = next;
         }
 
-        current = token;
-        var previous = await _context.RefreshTokens
-            .Where(rt => rt.ReplacedByTokenId == current.Id)
-            .ToListAsync();
-        tokensToRevoke.AddRange(previous);
-
-        foreach (var t in tokensToRevoke.Distinct())
+        var backCurrentId = token.Id;
+        while (true)
         {
-            t.Revoke(reason: "Theft detected — token family revoked");
+            var prev = await _context.RefreshTokens
+                .FirstOrDefaultAsync(rt => rt.ReplacedByTokenId == backCurrentId);
+            if (prev is null || !seenIds.Add(prev.Id))
+                break;
+            tokensToRevoke.Add(prev);
+            backCurrentId = prev.Id;
+        }
+
+        foreach (var t in tokensToRevoke)
+        {
+            if (t.RevokedAtUtc is null)
+                t.Revoke(reason: reason);
         }
     }
 }

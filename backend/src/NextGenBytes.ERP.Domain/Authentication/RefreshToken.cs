@@ -10,7 +10,8 @@ public sealed class RefreshToken
         string tokenHash,
         string? deviceInfo,
         DateTime createdAtUtc,
-        DateTime expiresAtUtc)
+        DateTime expiresAtUtc,
+        Guid? tokenFamilyId = null)
     {
         Id = id;
         UserId = userId;
@@ -19,10 +20,12 @@ public sealed class RefreshToken
         CreatedAtUtc = createdAtUtc;
         ExpiresAtUtc = expiresAtUtc;
         IsUsed = false;
+        TokenFamilyId = tokenFamilyId ?? id;
     }
 
     public Guid Id { get; private set; }
     public Guid UserId { get; private set; }
+    public Guid TokenFamilyId { get; private set; }
     public string TokenHash { get; private set; } = null!;
     public string? DeviceInfo { get; private set; }
     public DateTime CreatedAtUtc { get; private set; }

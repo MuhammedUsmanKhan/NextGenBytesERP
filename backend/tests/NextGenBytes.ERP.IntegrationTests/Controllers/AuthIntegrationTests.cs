@@ -20,6 +20,7 @@ public sealed class AuthIntegrationTests : IClassFixture<WebApplicationFactory<P
         {
             builder.UseSetting("environment", "Testing");
             builder.UseSetting("UseInMemoryDatabase", "true");
+            builder.UseSetting("Jwt:Secret", "THIS_IS_A_TEST_ONLY_SECRET_KEY_AT_LEAST_32_BYTES_0123456789");
         });
     }
 
@@ -88,7 +89,7 @@ public sealed class AuthIntegrationTests : IClassFixture<WebApplicationFactory<P
     {
         var jwtSettings = new JwtSettings
         {
-            Secret = "THIS_IS_A_DEVELOPMENT_SECRET_REPLACE_IN_PRODUCTION_0123456789ABCDEF",
+            Secret = "THIS_IS_A_TEST_ONLY_SECRET_KEY_AT_LEAST_32_BYTES_0123456789",
             Issuer = "NextGenBytes.ERP",
             Audience = "NextGenBytes.ERP",
             AccessTokenExpirationMinutes = 15

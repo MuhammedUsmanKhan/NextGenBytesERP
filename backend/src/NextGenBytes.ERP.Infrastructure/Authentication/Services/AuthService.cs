@@ -1,8 +1,10 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using NextGenBytes.ERP.Application.Authentication.DTOs;
 using NextGenBytes.ERP.Application.Authentication.Interfaces;
 using NextGenBytes.ERP.Domain.Authentication;
+using NextGenBytes.ERP.Infrastructure.Common;
 using NextGenBytes.ERP.Infrastructure.Identity;
 using NextGenBytes.ERP.Infrastructure.Persistence;
 
@@ -14,26 +16,42 @@ public sealed class AuthService : IAuthService
     private readonly AppDbContext _context;
     private readonly ITokenService _tokenService;
     private readonly IPermissionService _permissionService;
+    private readonly JwtSettings _jwtSettings;
 
     public AuthService(
         UserManager<ApplicationUser> userManager,
         AppDbContext context,
         ITokenService tokenService,
-        IPermissionService permissionService)
+        IPermissionService permissionService,
+        IOptions<JwtSettings> jwtSettings)
     {
         _userManager = userManager;
         _context = context;
         _tokenService = tokenService;
         _permissionService = permissionService;
+        _jwtSettings = jwtSettings.Value;
     }
 
     public async Task<LoginResponse> LoginAsync(LoginRequest request, string? ipAddress, string? deviceInfo)
     {
         var user = await _userManager.FindByEmailAsync(request.Email);
-        if (user is null || !await _userManager.CheckPasswordAsync(user, request.Password))
+        if (user is null)
         {
             throw new UnauthorizedAccessException("Invalid email or password.");
         }
+
+        if (await _userManager.IsLockedOutAsync(user))
+        {
+            throw new UnauthorizedAccessException("Account is temporarily locked due to multiple failed login attempts. Please try again later.");
+        }
+
+        if (!await _userManager.CheckPasswordAsync(user, request.Password))
+        {
+            await _userManager.AccessFailedAsync(user);
+            throw new UnauthorizedAccessException("Invalid email or password.");
+        }
+
+        await _userManager.ResetAccessFailedCountAsync(user);
 
         var roles = await _userManager.GetRolesAsync(user);
         var permissions = await _permissionService.GetUserPermissionsAsync(user.Id);
@@ -44,13 +62,14 @@ public sealed class AuthService : IAuthService
         var rawRefreshToken = _tokenService.GenerateRefreshToken();
         var tokenHash = _tokenService.HashRefreshToken(rawRefreshToken);
 
+        var now = DateTime.UtcNow;
         var refreshToken = new RefreshToken(
             Guid.NewGuid(),
             user.Id,
             tokenHash,
             deviceInfo,
-            DateTime.UtcNow,
-            DateTime.UtcNow.AddDays(7));
+            now,
+            now.AddDays(_jwtSettings.RefreshTokenExpirationDays));
 
         refreshToken.SetCreatedByIp(ipAddress);
 
@@ -60,7 +79,7 @@ public sealed class AuthService : IAuthService
         return new LoginResponse(
             accessToken,
             rawRefreshToken,
-            DateTime.UtcNow.AddMinutes(15));
+            now.AddMinutes(_jwtSettings.AccessTokenExpirationMinutes));
     }
 
     public async Task<LoginResponse> RefreshAsync(string refreshToken, string? ipAddress, string? deviceInfo)
@@ -94,6 +113,11 @@ public sealed class AuthService : IAuthService
             throw new UnauthorizedAccessException("User not found.");
         }
 
+        if (await _userManager.IsLockedOutAsync(user))
+        {
+            throw new UnauthorizedAccessException("Account is locked.");
+        }
+
         var roles = await _userManager.GetRolesAsync(user);
         var permissions = await _permissionService.GetUserPermissionsAsync(user.Id);
 
@@ -104,13 +128,13 @@ public sealed class AuthService : IAuthService
         var newTokenHash = _tokenService.HashRefreshToken(newRawRefreshToken);
         var newTokenId = Guid.NewGuid();
 
-        await _tokenService.RotateRefreshTokenAsync(storedToken, newTokenHash, newTokenId);
+        await _tokenService.RotateRefreshTokenAsync(storedToken, newTokenHash, newTokenId, ipAddress);
         await _context.SaveChangesAsync();
 
         return new LoginResponse(
             newAccessToken,
             newRawRefreshToken,
-            DateTime.UtcNow.AddMinutes(15));
+            DateTime.UtcNow.AddMinutes(_jwtSettings.AccessTokenExpirationMinutes));
     }
 
     public async Task LogoutAsync(Guid userId, string refreshToken)
@@ -129,8 +153,19 @@ public sealed class AuthService : IAuthService
 
     public async Task LogoutAllAsync(Guid userId)
     {
+        if (_context.Database.IsRelational())
+        {
+            var now = DateTime.UtcNow;
+            await _context.RefreshTokens
+                .Where(rt => rt.UserId == userId && !rt.IsUsed && rt.RevokedAtUtc == null && rt.ExpiresAtUtc > now)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(rt => rt.RevokedAtUtc, now)
+                    .SetProperty(rt => rt.ReasonRevoked, "User initiated logout-all"));
+            return;
+        }
+
         var activeTokens = await _context.RefreshTokens
-            .Where(rt => rt.UserId == userId && rt.RevokedAtUtc == null)
+            .Where(rt => rt.UserId == userId && !rt.IsUsed && rt.RevokedAtUtc == null)
             .ToListAsync();
 
         foreach (var token in activeTokens)

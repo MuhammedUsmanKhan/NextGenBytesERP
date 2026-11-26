@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using NextGenBytes.ERP.Domain.Authentication;
+using NextGenBytes.ERP.Infrastructure.Identity;
 
 namespace NextGenBytes.ERP.Infrastructure.Persistence.Configurations;
 
@@ -28,7 +29,16 @@ public sealed class RefreshTokenConfiguration : IEntityTypeConfiguration<Refresh
         builder.Property(x => x.ReasonRevoked)
             .HasMaxLength(512);
 
+        builder.HasOne<ApplicationUser>()
+            .WithMany()
+            .HasForeignKey(x => x.UserId)
+            .OnDelete(DeleteBehavior.Cascade);
+
         builder.HasIndex(x => x.UserId);
-        builder.HasIndex(x => x.TokenHash);
+        builder.HasIndex(x => x.TokenHash).IsUnique();
+        builder.HasIndex(x => x.TokenFamilyId);
+        builder.HasIndex(x => x.ReplacedByTokenId);
+        builder.HasIndex(x => new { x.UserId, x.RevokedAtUtc });
+        builder.HasIndex(x => x.ExpiresAtUtc);
     }
 }
