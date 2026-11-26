@@ -35,7 +35,10 @@ public sealed class RawPunchLogConfiguration : IEntityTypeConfiguration<RawPunch
         builder.Property(x => x.CreatedAt)
             .HasDefaultValueSql("GETUTCDATE()");
 
-        builder.HasIndex(x => new { x.BiometricDeviceId, x.PunchTimestamp });
+        builder.HasIndex(x => new { x.BiometricDeviceId, x.PunchTimestamp }).IsUnique();
+        builder.HasIndex(x => new { x.EmployeeId, x.PunchTimestamp });
+        builder.HasIndex(x => x.PunchTimestamp)
+            .HasFilter("[EmployeeId] IS NULL");
         builder.HasIndex(x => x.ImportBatchId);
 
         builder.HasOne(x => x.Employee)

@@ -20,6 +20,9 @@ public sealed class InventoryService : IInventoryService
     public async Task<ApiResponse<PagedResponse<InventoryResponse>>> GetAllInventoryAsync(
         int page, int pageSize, Guid? warehouseId, Guid? productId, bool? belowReorder)
     {
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 100);
+
         IQueryable<InvEntity> query = _context.Inventories
             .AsNoTracking()
             .Include(x => x.Product)
@@ -77,7 +80,27 @@ public sealed class InventoryService : IInventoryService
     public async Task<ApiResponse<InventoryResponse>> CreateOpeningStockAsync(
         OpeningStockRequest request, string createdBy)
     {
-        await using var tx = await _context.Database.BeginTransactionAsync();
+        if (request.Quantity <= 0)
+            return ApiResponse<InventoryResponse>.Fail("Opening stock quantity must be greater than 0.");
+
+        if (request.AverageCost < 0)
+            return ApiResponse<InventoryResponse>.Fail("Average cost cannot be negative.");
+
+        var productExists = await _context.Products
+            .AsNoTracking()
+            .AnyAsync(p => p.Id == request.ProductId && !p.IsDeleted);
+        if (!productExists)
+            return ApiResponse<InventoryResponse>.Fail($"Product with ID '{request.ProductId}' not found.");
+
+        var warehouseExists = await _context.Warehouses
+            .AsNoTracking()
+            .AnyAsync(w => w.Id == request.WarehouseId && !w.IsDeleted);
+        if (!warehouseExists)
+            return ApiResponse<InventoryResponse>.Fail($"Warehouse with ID '{request.WarehouseId}' not found.");
+
+        var tx = _context.Database.IsRelational() && _context.Database.CurrentTransaction is null
+            ? await _context.Database.BeginTransactionAsync()
+            : null;
 
         try
         {
@@ -139,7 +162,11 @@ public sealed class InventoryService : IInventoryService
             inventory.UpdatedAt = DateTime.UtcNow;
 
             await _context.SaveChangesAsync();
-            await tx.CommitAsync();
+            if (tx != null)
+            {
+                await tx.CommitAsync();
+                await tx.DisposeAsync();
+            }
 
             // Reload with navigations
             var saved = await _context.Inventories
@@ -153,9 +180,22 @@ public sealed class InventoryService : IInventoryService
                 saved.Product!.ProductCode,
                 saved.Warehouse!.Name), "Opening stock created successfully.");
         }
+        catch (DbUpdateConcurrencyException)
+        {
+            if (tx != null)
+            {
+                await tx.RollbackAsync();
+                await tx.DisposeAsync();
+            }
+            return ApiResponse<InventoryResponse>.Fail("Inventory was updated concurrently by another operation. Please retry.");
+        }
         catch
         {
-            await tx.RollbackAsync();
+            if (tx != null)
+            {
+                await tx.RollbackAsync();
+                await tx.DisposeAsync();
+            }
             throw;
         }
     }
@@ -163,6 +203,9 @@ public sealed class InventoryService : IInventoryService
     public async Task<ApiResponse<PagedResponse<InventoryTransactionResponse>>> GetTransactionsAsync(
         int page, int pageSize, Guid? productId, Guid? warehouseId, string? type, DateTime? dateFrom, DateTime? dateTo)
     {
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 100);
+
         IQueryable<InventoryTransaction> query = _context.InventoryTransactions
             .AsNoTracking()
             .Include(x => x.Product)

@@ -18,4 +18,5 @@ public sealed class Inventory
     public decimal? ReorderLevel { get; set; }
     public decimal AvailableQuantity { get; private set; }
     public DateTime UpdatedAt { get; set; }
+    public byte[] RowVersion { get; set; } = [];
 }

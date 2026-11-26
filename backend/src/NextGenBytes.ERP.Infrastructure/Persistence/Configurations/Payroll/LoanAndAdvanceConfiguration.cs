@@ -37,6 +37,9 @@ public sealed class LoanAndAdvanceConfiguration : IEntityTypeConfiguration<LoanA
         builder.Property(x => x.UpdatedBy)
             .HasMaxLength(256);
 
+        builder.Property(x => x.RowVersion)
+            .IsRowVersion();
+
         builder.HasOne(x => x.Employee)
             .WithMany(e => e.LoansAndAdvances)
             .HasForeignKey(x => x.EmployeeId)

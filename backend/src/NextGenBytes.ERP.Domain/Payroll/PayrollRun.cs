@@ -20,6 +20,7 @@ public sealed class PayrollRun
     public string? Notes { get; set; }
     public string? ApprovedBy { get; set; }
     public DateTime? ApprovedAt { get; set; }
+    public byte[] RowVersion { get; set; } = [];
 
     public ICollection<Payslip> Payslips { get; set; } = [];
 

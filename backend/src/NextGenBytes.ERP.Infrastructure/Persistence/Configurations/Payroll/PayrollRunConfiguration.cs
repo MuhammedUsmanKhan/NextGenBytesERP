@@ -59,6 +59,9 @@ public sealed class PayrollRunConfiguration : IEntityTypeConfiguration<PayrollRu
         builder.Property(x => x.UpdatedBy)
             .HasMaxLength(256);
 
+        builder.Property(x => x.RowVersion)
+            .IsRowVersion();
+
         builder.HasIndex(x => new { x.MonthYear, x.DepartmentCategory });
     }
 }

@@ -41,6 +41,9 @@ public sealed class InventoryConfiguration : IEntityTypeConfiguration<Inv>
         builder.Property(x => x.UpdatedAt)
             .HasDefaultValueSql("GETUTCDATE()");
 
+        builder.Property(x => x.RowVersion)
+            .IsRowVersion();
+
         builder.HasOne(x => x.Product)
             .WithMany()
             .HasForeignKey(x => x.ProductId)

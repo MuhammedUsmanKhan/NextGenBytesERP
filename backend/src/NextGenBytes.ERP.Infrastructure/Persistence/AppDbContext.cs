@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
@@ -20,6 +21,19 @@ namespace NextGenBytes.ERP.Infrastructure.Persistence;
 public sealed class AppDbContext
     : IdentityDbContext<ApplicationUser, ApplicationRole, Guid>
 {
+    private static readonly HashSet<string> SensitiveAuditProperties = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "PasswordHash",
+        "SecurityStamp",
+        "ConcurrencyStamp",
+        "CommKey",
+        "BankAccountNumber",
+        "TokenHash",
+        "NormalizedUserName",
+        "NormalizedEmail",
+        "RowVersion"
+    };
+
     private readonly IHttpContextAccessor? _httpContextAccessor;
 
     public AppDbContext(DbContextOptions<AppDbContext> options, IHttpContextAccessor? httpContextAccessor = null)
@@ -88,23 +102,55 @@ public sealed class AppDbContext
 
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
-        var auditEntries = CaptureAuditEntries();
+        var captured = CaptureAuditEntries();
+        bool manageTransaction = captured.Count > 0 && Database.IsRelational() && Database.CurrentTransaction is null;
 
-        var result = await base.SaveChangesAsync(cancellationToken);
-
-        if (auditEntries.Count > 0)
+        if (manageTransaction)
         {
-            AuditLogs.AddRange(auditEntries);
+            await using var tx = await Database.BeginTransactionAsync(cancellationToken);
+            var result = await base.SaveChangesAsync(cancellationToken);
+            PersistCapturedAuditEntries(captured);
             await base.SaveChangesAsync(cancellationToken);
+            await tx.CommitAsync(cancellationToken);
+            return result;
         }
-
-        return result;
+        else
+        {
+            var result = await base.SaveChangesAsync(cancellationToken);
+            if (captured.Count > 0)
+            {
+                PersistCapturedAuditEntries(captured);
+                await base.SaveChangesAsync(cancellationToken);
+            }
+            return result;
+        }
     }
 
-    private List<AuditLog> CaptureAuditEntries()
+    private void PersistCapturedAuditEntries(List<(AuditLog Log, EntityEntry Entry)> captured)
     {
-        var entries = new List<AuditLog>();
-        var userId = _httpContextAccessor?.HttpContext?.User?.Identity?.Name ?? "system";
+        foreach (var (log, entry) in captured)
+        {
+            if (log.EntityId == Guid.Empty)
+            {
+                log.EntityId = GetEntityId(entry);
+            }
+            AuditLogs.Add(log);
+        }
+    }
+
+    private List<(AuditLog Log, EntityEntry Entry)> CaptureAuditEntries()
+    {
+        var entries = new List<(AuditLog, EntityEntry)>();
+        var user = _httpContextAccessor?.HttpContext?.User;
+        var sub = user?.FindFirstValue(ClaimTypes.NameIdentifier) ?? user?.FindFirstValue("sub");
+        var name = user?.Identity?.Name;
+        var userId = !string.IsNullOrWhiteSpace(name) && !string.IsNullOrWhiteSpace(sub)
+            ? $"{name} ({sub})"
+            : (sub ?? name ?? "system");
+
+        if (userId.Length > 256)
+            userId = userId[..256];
+
         var ipAddress = _httpContextAccessor?.HttpContext?.Connection?.RemoteIpAddress?.ToString();
 
         var changedEntries = ChangeTracker.Entries()
@@ -132,39 +178,38 @@ public sealed class AppDbContext
 
             if (entry.State == EntityState.Modified)
             {
-                var original = entry.OriginalValues.ToObject() as Dictionary<string, object?>
-                    ?? [];
-                var current = entry.CurrentValues.ToObject() as Dictionary<string, object?>
-                    ?? [];
-
                 var changedOld = new Dictionary<string, object?>();
                 var changedNew = new Dictionary<string, object?>();
 
                 foreach (var prop in entry.Properties)
                 {
-                    if (prop.IsModified && prop.Metadata.Name != "UpdatedAt" && prop.Metadata.Name != "UpdatedBy")
+                    if (prop.IsModified &&
+                        prop.Metadata.Name != "UpdatedAt" &&
+                        prop.Metadata.Name != "UpdatedBy" &&
+                        prop.Metadata.Name != "RowVersion")
                     {
-                        changedOld[prop.Metadata.Name] = prop.OriginalValue;
-                        changedNew[prop.Metadata.Name] = prop.CurrentValue;
+                        bool redact = SensitiveAuditProperties.Contains(prop.Metadata.Name);
+                        changedOld[prop.Metadata.Name] = redact ? "[REDACTED]" : prop.OriginalValue;
+                        changedNew[prop.Metadata.Name] = redact ? "[REDACTED]" : prop.CurrentValue;
                     }
                 }
 
-                if (changedOld.Count > 0)
-                {
-                    oldValues = JsonSerializer.Serialize(changedOld);
-                    newValues = JsonSerializer.Serialize(changedNew);
-                }
+                if (changedOld.Count == 0)
+                    continue; // Skip noisy no-op/heartbeat saves
+
+                oldValues = JsonSerializer.Serialize(changedOld);
+                newValues = JsonSerializer.Serialize(changedNew);
             }
             else if (entry.State == EntityState.Added)
             {
-                newValues = JsonSerializer.Serialize(entry.CurrentValues.ToObject());
+                newValues = JsonSerializer.Serialize(SerializeValuesRedacted(entry.CurrentValues));
             }
             else if (entry.State == EntityState.Deleted)
             {
-                oldValues = JsonSerializer.Serialize(entry.OriginalValues.ToObject());
+                oldValues = JsonSerializer.Serialize(SerializeValuesRedacted(entry.OriginalValues));
             }
 
-            entries.Add(new AuditLog
+            var log = new AuditLog
             {
                 Id = Guid.NewGuid(),
                 UserId = userId,
@@ -175,10 +220,24 @@ public sealed class AppDbContext
                 NewValues = newValues,
                 IPAddress = ipAddress,
                 CreatedAt = DateTime.UtcNow
-            });
+            };
+
+            entries.Add((log, entry));
         }
 
         return entries;
+    }
+
+    private static Dictionary<string, object?> SerializeValuesRedacted(PropertyValues values)
+    {
+        var dict = new Dictionary<string, object?>(values.Properties.Count);
+        foreach (var prop in values.Properties)
+        {
+            dict[prop.Name] = SensitiveAuditProperties.Contains(prop.Name)
+                ? "[REDACTED]"
+                : values[prop.Name];
+        }
+        return dict;
     }
 
     private static Guid GetEntityId(EntityEntry entry)

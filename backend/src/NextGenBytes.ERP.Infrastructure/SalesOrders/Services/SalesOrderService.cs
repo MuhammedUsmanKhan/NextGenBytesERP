@@ -24,6 +24,9 @@ public sealed class SalesOrderService : ISalesOrderService
     public async Task<ApiResponse<PagedResponse<SalesOrderResponse>>> GetAllAsync(
         int page, int pageSize, string? search, string? status)
     {
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 100);
+
         IQueryable<SalesOrder> query = _context.SalesOrders
             .AsNoTracking()
             .Include(x => x.Customer)
@@ -80,6 +83,9 @@ public sealed class SalesOrderService : ISalesOrderService
         if (request.Items is null || request.Items.Count == 0)
             return ApiResponse<SalesOrderResponse>.Fail("At least one item is required.");
 
+        if (request.DiscountAmount < 0 || request.TaxAmount < 0)
+            return ApiResponse<SalesOrderResponse>.Fail("Discount amount and tax amount cannot be negative.");
+
         await using var tx = await _context.Database.BeginTransactionAsync();
 
         try
@@ -120,13 +126,16 @@ public sealed class SalesOrderService : ISalesOrderService
                 }
             }
 
+            var productIds = request.Items.Select(i => i.ProductId).Distinct().ToList();
+            var productMap = await _context.Products
+                .AsNoTracking()
+                .Where(x => productIds.Contains(x.Id) && !x.IsDeleted)
+                .Select(x => new { x.Id, x.Name })
+                .ToDictionaryAsync(x => x.Id);
+
             foreach (var item in request.Items)
             {
-                var product = await _context.Products
-                    .AsNoTracking()
-                    .FirstOrDefaultAsync(x => x.Id == item.ProductId && !x.IsDeleted);
-
-                if (product is null)
+                if (!productMap.TryGetValue(item.ProductId, out var product))
                 {
                     await tx.RollbackAsync();
                     return ApiResponse<SalesOrderResponse>.Fail($"Product with ID '{item.ProductId}' not found.");
@@ -186,6 +195,12 @@ public sealed class SalesOrderService : ISalesOrderService
                 });
             }
 
+            if (salesOrder.DiscountAmount > subTotal)
+            {
+                await tx.RollbackAsync();
+                return ApiResponse<SalesOrderResponse>.Fail("Discount amount cannot exceed order subtotal.");
+            }
+
             salesOrder.SubTotal = subTotal;
             salesOrder.GrandTotal = subTotal - salesOrder.DiscountAmount + salesOrder.TaxAmount;
 
@@ -217,6 +232,9 @@ public sealed class SalesOrderService : ISalesOrderService
     {
         if (request.Items is null || request.Items.Count == 0)
             return ApiResponse<SalesOrderResponse>.Fail("At least one item is required.");
+
+        if (request.DiscountAmount < 0 || request.TaxAmount < 0)
+            return ApiResponse<SalesOrderResponse>.Fail("Discount amount and tax amount cannot be negative.");
 
         var entity = await _context.SalesOrders
             .Include(x => x.Items)
@@ -255,13 +273,17 @@ public sealed class SalesOrderService : ISalesOrderService
                 return ApiResponse<SalesOrderResponse>.Fail($"Department with ID '{request.DepartmentId}' not found.");
         }
 
+        var productIds = request.Items.Select(i => i.ProductId).Distinct().ToList();
+        var productMap = await _context.Products
+            .AsNoTracking()
+            .Where(x => productIds.Contains(x.Id) && !x.IsDeleted)
+            .Select(x => new { x.Id, x.Name })
+            .ToDictionaryAsync(x => x.Id);
+
+        decimal expectedSubTotal = 0;
         foreach (var item in request.Items)
         {
-            var product = await _context.Products
-                .AsNoTracking()
-                .FirstOrDefaultAsync(x => x.Id == item.ProductId && !x.IsDeleted);
-
-            if (product is null)
+            if (!productMap.TryGetValue(item.ProductId, out var product))
                 return ApiResponse<SalesOrderResponse>.Fail($"Product with ID '{item.ProductId}' not found.");
 
             if (item.Quantity <= 0)
@@ -269,7 +291,12 @@ public sealed class SalesOrderService : ISalesOrderService
 
             if (item.UnitPrice < 0)
                 return ApiResponse<SalesOrderResponse>.Fail($"Unit price cannot be negative for product '{product.Name}'.");
+
+            expectedSubTotal += item.Quantity * item.UnitPrice;
         }
+
+        if (request.DiscountAmount > expectedSubTotal)
+            return ApiResponse<SalesOrderResponse>.Fail("Discount amount cannot exceed order subtotal.");
 
         entity.OrderDate = request.OrderDate;
         entity.CustomerId = request.CustomerId;

@@ -37,5 +37,7 @@ public sealed class AuditLogConfiguration : IEntityTypeConfiguration<AuditLog>
         builder.HasIndex(x => x.Entity);
         builder.HasIndex(x => x.EntityId);
         builder.HasIndex(x => x.UserId);
+        builder.HasIndex(x => x.CreatedAt);
+        builder.HasIndex(x => new { x.Entity, x.CreatedAt });
     }
 }

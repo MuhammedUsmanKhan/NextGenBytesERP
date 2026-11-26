@@ -189,6 +189,26 @@ public sealed class OvertimeApprovalService : IOvertimeApprovalService
         if (request is null)
             return ApiResponse<bool>.Fail($"Overtime request with ID '{requestId}' was not found.");
 
+        var workMonth = $"{request.WorkDate.Year:D4}-{request.WorkDate.Month:D2}";
+        var isPayrollLocked = await _context.PayrollRuns
+            .AsNoTracking()
+            .AnyAsync(r => r.MonthYear == workMonth &&
+                           (r.Status == PayrollRunStatus.Approved || r.Status == PayrollRunStatus.Paid) &&
+                           (r.DepartmentCategory == null || r.DepartmentCategory == request.Employee.Category), ct);
+        if (isPayrollLocked)
+            return ApiResponse<bool>.Fail($"Payroll for {workMonth} is already approved or paid and locked.");
+
+        if (request.Status != OvertimeRequestStatus.Pending)
+            return ApiResponse<bool>.Fail($"Overtime request is already {request.Status}.");
+
+        if (!string.IsNullOrWhiteSpace(request.RequestedBy) &&
+            !string.Equals(request.RequestedBy, "System", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(request.RequestedBy, "System (Biometric)", StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(request.RequestedBy, userId, StringComparison.OrdinalIgnoreCase))
+        {
+            return ApiResponse<bool>.Fail("Cannot self-approve an overtime request you submitted.");
+        }
+
         int minutesToApprove = approvedMinutes ?? (request.ActualWorkedMinutes > 0 ? request.ActualWorkedMinutes : request.AuthorizedMinutes);
         if (minutesToApprove < 0)
             return ApiResponse<bool>.Fail("Approved minutes cannot be negative.");
@@ -239,10 +259,20 @@ public sealed class OvertimeApprovalService : IOvertimeApprovalService
 
         var request = await _context.OvertimeRequests
             .Include(r => r.DailyAttendance)
+            .Include(r => r.Employee)
             .FirstOrDefaultAsync(r => r.Id == requestId, ct);
 
         if (request is null)
             return ApiResponse<bool>.Fail($"Overtime request with ID '{requestId}' was not found.");
+
+        var workMonth = $"{request.WorkDate.Year:D4}-{request.WorkDate.Month:D2}";
+        var isPayrollLocked = await _context.PayrollRuns
+            .AsNoTracking()
+            .AnyAsync(r => r.MonthYear == workMonth &&
+                           (r.Status == PayrollRunStatus.Approved || r.Status == PayrollRunStatus.Paid) &&
+                           (r.DepartmentCategory == null || r.DepartmentCategory == request.Employee.Category), ct);
+        if (isPayrollLocked)
+            return ApiResponse<bool>.Fail($"Payroll for {workMonth} is already approved or paid and locked.");
 
         request.Status = OvertimeRequestStatus.Rejected;
         request.RejectionReason = rejectionReason.Trim();
@@ -271,12 +301,88 @@ public sealed class OvertimeApprovalService : IOvertimeApprovalService
         if (request.RequestIds.Count == 0)
             return ApiResponse<int>.Fail("No request IDs provided.");
 
+        var distinctIds = request.RequestIds.Distinct().ToList();
+        var items = await _context.OvertimeRequests
+            .Include(r => r.DailyAttendance)
+            .Include(r => r.Employee)
+                .ThenInclude(e => e.Contracts.Where(c => c.IsActive))
+            .Where(r => distinctIds.Contains(r.Id))
+            .ToListAsync(ct);
+
+        if (items.Count == 0)
+            return ApiResponse<int>.Ok(0, "Successfully approved 0 overtime request(s).");
+
+        var months = items.Select(r => $"{r.WorkDate.Year:D4}-{r.WorkDate.Month:D2}").Distinct().ToList();
+        var lockedRuns = await _context.PayrollRuns
+            .AsNoTracking()
+            .Where(r => months.Contains(r.MonthYear) &&
+                        (r.Status == PayrollRunStatus.Approved || r.Status == PayrollRunStatus.Paid))
+            .Select(r => new { r.MonthYear, r.DepartmentCategory })
+            .ToListAsync(ct);
+
         int count = 0;
-        foreach (var id in request.RequestIds)
+        var utcNow = DateTime.UtcNow;
+
+        foreach (var item in items)
         {
-            var result = await ApproveRequestAsync(id, null, userId, request.Notes, ct);
-            if (result.Success) count++;
+            if (item.Status != OvertimeRequestStatus.Pending)
+                continue;
+
+            var workMonth = $"{item.WorkDate.Year:D4}-{item.WorkDate.Month:D2}";
+            if (lockedRuns.Any(lr => lr.MonthYear == workMonth && (lr.DepartmentCategory == null || lr.DepartmentCategory == item.Employee.Category)))
+                continue;
+
+            if (!string.IsNullOrWhiteSpace(item.RequestedBy) &&
+                !string.Equals(item.RequestedBy, "System", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(item.RequestedBy, "System (Biometric)", StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(item.RequestedBy, userId, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            int minutesToApprove = item.ActualWorkedMinutes > 0 ? item.ActualWorkedMinutes : item.AuthorizedMinutes;
+            if (minutesToApprove < 0)
+                continue;
+
+            item.ApprovedMinutes = minutesToApprove;
+            item.Status = OvertimeRequestStatus.Approved;
+            item.ApprovedBy = userId;
+            item.ApprovalDate = utcNow;
+            if (!string.IsNullOrWhiteSpace(request.Notes))
+                item.RequestReason = $"{item.RequestReason} | Note: {request.Notes}".Trim();
+
+            if (item.DailyAttendance != null)
+            {
+                var daily = item.DailyAttendance;
+                daily.OvertimeApprovedMinutes = minutesToApprove;
+                daily.PendingOvertimeMinutes = 0;
+                daily.OvertimeMinutes = minutesToApprove;
+                daily.IsOvertimeApproved = true;
+
+                decimal hourlyRate = daily.OvertimeHourlyRateSnapshot ?? 0m;
+                if (hourlyRate == 0m)
+                {
+                    var contract = item.Employee.Contracts.FirstOrDefault(c => c.IsActive);
+                    if (contract != null)
+                    {
+                        decimal divisorDays = contract.MonthlyDivisorDays > 0 ? contract.MonthlyDivisorDays : 30m;
+                        decimal shiftHours = contract.DailyShiftHours > 0 ? contract.DailyShiftHours : 10m;
+                        decimal monthlyHours = contract.PayType == PayType.DailyWage ? shiftHours : divisorDays * shiftHours;
+                        hourlyRate = monthlyHours > 0 ? contract.BasicRate / monthlyHours : 0m;
+                        daily.OvertimeHourlyRateSnapshot = Math.Round(hourlyRate, 4);
+                    }
+                }
+
+                daily.OvertimeCalculatedAmount = Math.Round((minutesToApprove / 60m) * hourlyRate * item.AppliedMultiplier, 2);
+                daily.UpdatedAt = utcNow;
+                daily.UpdatedBy = userId;
+            }
+
+            count++;
         }
+
+        if (count > 0)
+            await _context.SaveChangesAsync(ct);
 
         return ApiResponse<int>.Ok(count, $"Successfully approved {count} overtime request(s).");
     }
@@ -289,12 +395,57 @@ public sealed class OvertimeApprovalService : IOvertimeApprovalService
         if (string.IsNullOrWhiteSpace(request.RejectionReason))
             return ApiResponse<int>.Fail("Rejection reason is required for bulk rejection.");
 
+        var distinctIds = request.RequestIds.Distinct().ToList();
+        var items = await _context.OvertimeRequests
+            .Include(r => r.DailyAttendance)
+            .Include(r => r.Employee)
+            .Where(r => distinctIds.Contains(r.Id))
+            .ToListAsync(ct);
+
+        if (items.Count == 0)
+            return ApiResponse<int>.Ok(0, "Successfully rejected 0 overtime request(s).");
+
+        var months = items.Select(r => $"{r.WorkDate.Year:D4}-{r.WorkDate.Month:D2}").Distinct().ToList();
+        var lockedRuns = await _context.PayrollRuns
+            .AsNoTracking()
+            .Where(r => months.Contains(r.MonthYear) &&
+                        (r.Status == PayrollRunStatus.Approved || r.Status == PayrollRunStatus.Paid))
+            .Select(r => new { r.MonthYear, r.DepartmentCategory })
+            .ToListAsync(ct);
+
         int count = 0;
-        foreach (var id in request.RequestIds)
+        var utcNow = DateTime.UtcNow;
+        var trimmedReason = request.RejectionReason.Trim();
+
+        foreach (var item in items)
         {
-            var result = await RejectRequestAsync(id, request.RejectionReason, userId, ct);
-            if (result.Success) count++;
+            var workMonth = $"{item.WorkDate.Year:D4}-{item.WorkDate.Month:D2}";
+            if (lockedRuns.Any(lr => lr.MonthYear == workMonth && (lr.DepartmentCategory == null || lr.DepartmentCategory == item.Employee.Category)))
+                continue;
+
+            item.Status = OvertimeRequestStatus.Rejected;
+            item.RejectionReason = trimmedReason;
+            item.ApprovedBy = userId;
+            item.ApprovalDate = utcNow;
+
+            if (item.DailyAttendance != null)
+            {
+                var daily = item.DailyAttendance;
+                daily.OvertimeApprovedMinutes = 0;
+                daily.PendingOvertimeMinutes = 0;
+                daily.OvertimeRejectedMinutes = item.AuthorizedMinutes;
+                daily.OvertimeMinutes = 0;
+                daily.IsOvertimeApproved = false;
+                daily.OvertimeCalculatedAmount = 0m;
+                daily.UpdatedAt = utcNow;
+                daily.UpdatedBy = userId;
+            }
+
+            count++;
         }
+
+        if (count > 0)
+            await _context.SaveChangesAsync(ct);
 
         return ApiResponse<int>.Ok(count, $"Successfully rejected {count} overtime request(s).");
     }

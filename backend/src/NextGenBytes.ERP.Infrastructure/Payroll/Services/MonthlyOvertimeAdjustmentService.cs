@@ -76,6 +76,20 @@ public sealed class MonthlyOvertimeAdjustmentService : IMonthlyOvertimeAdjustmen
         if (string.IsNullOrWhiteSpace(request.Reason))
             return ApiResponse<MonthlyOvertimeAdjustmentResponse>.Fail("A justification reason is required for manual overtime adjustments.");
 
+        var isPayrollLocked = await _context.PayrollRuns
+            .AsNoTracking()
+            .AnyAsync(r => r.MonthYear == request.MonthYear &&
+                           (r.Status == PayrollRunStatus.Approved || r.Status == PayrollRunStatus.Paid) &&
+                           (r.DepartmentCategory == null || r.DepartmentCategory == employee.Category), ct);
+        if (isPayrollLocked)
+            return ApiResponse<MonthlyOvertimeAdjustmentResponse>.Fail($"Payroll for {request.MonthYear} is already approved or paid and locked.");
+
+        if (request.CustomHourlyRate.HasValue && (request.CustomHourlyRate.Value <= 0 || request.CustomHourlyRate.Value > 100000m))
+            return ApiResponse<MonthlyOvertimeAdjustmentResponse>.Fail("CustomHourlyRate must be between 0 and 100,000.");
+
+        if (request.Multiplier < 0 || request.Multiplier > 10m)
+            return ApiResponse<MonthlyOvertimeAdjustmentResponse>.Fail("Multiplier must be between 0 and 10.");
+
         // Determine Hourly Rate Snapshot
         decimal hourlyRate = request.CustomHourlyRate ?? 0m;
         if (hourlyRate <= 0m)
@@ -161,9 +175,25 @@ public sealed class MonthlyOvertimeAdjustmentService : IMonthlyOvertimeAdjustmen
 
     public async Task<ApiResponse<bool>> ApproveAdjustmentAsync(Guid adjustmentId, string userId, CancellationToken ct = default)
     {
-        var adjustment = await _context.MonthlyOvertimeAdjustments.FindAsync([adjustmentId], ct);
+        var adjustment = await _context.MonthlyOvertimeAdjustments
+            .Include(a => a.Employee)
+            .FirstOrDefaultAsync(a => a.Id == adjustmentId, ct);
         if (adjustment is null)
             return ApiResponse<bool>.Fail($"Adjustment with ID '{adjustmentId}' was not found.");
+
+        var isPayrollLocked = await _context.PayrollRuns
+            .AsNoTracking()
+            .AnyAsync(r => r.MonthYear == adjustment.MonthYear &&
+                           (r.Status == PayrollRunStatus.Approved || r.Status == PayrollRunStatus.Paid) &&
+                           (r.DepartmentCategory == null || r.DepartmentCategory == adjustment.Employee.Category), ct);
+        if (isPayrollLocked)
+            return ApiResponse<bool>.Fail($"Payroll for {adjustment.MonthYear} is already approved or paid and locked.");
+
+        if (!string.IsNullOrWhiteSpace(adjustment.CreatedBy) &&
+            string.Equals(adjustment.CreatedBy, userId, StringComparison.OrdinalIgnoreCase))
+        {
+            return ApiResponse<bool>.Fail("Cannot self-approve an adjustment you created.");
+        }
 
         adjustment.Status = OvertimeAdjustmentStatus.Approved;
         adjustment.ApprovedBy = userId;
@@ -178,9 +208,19 @@ public sealed class MonthlyOvertimeAdjustmentService : IMonthlyOvertimeAdjustmen
         if (string.IsNullOrWhiteSpace(rejectionReason))
             return ApiResponse<bool>.Fail("Rejection reason is required.");
 
-        var adjustment = await _context.MonthlyOvertimeAdjustments.FindAsync([adjustmentId], ct);
+        var adjustment = await _context.MonthlyOvertimeAdjustments
+            .Include(a => a.Employee)
+            .FirstOrDefaultAsync(a => a.Id == adjustmentId, ct);
         if (adjustment is null)
             return ApiResponse<bool>.Fail($"Adjustment with ID '{adjustmentId}' was not found.");
+
+        var isPayrollLocked = await _context.PayrollRuns
+            .AsNoTracking()
+            .AnyAsync(r => r.MonthYear == adjustment.MonthYear &&
+                           (r.Status == PayrollRunStatus.Approved || r.Status == PayrollRunStatus.Paid) &&
+                           (r.DepartmentCategory == null || r.DepartmentCategory == adjustment.Employee.Category), ct);
+        if (isPayrollLocked)
+            return ApiResponse<bool>.Fail($"Payroll for {adjustment.MonthYear} is already approved or paid and locked.");
 
         adjustment.Status = OvertimeAdjustmentStatus.Rejected;
         adjustment.RejectionReason = rejectionReason.Trim();

@@ -15,6 +15,7 @@ public sealed class LoanAndAdvance
     public DateTime DisbursedDate { get; set; }
     public LoanStatus Status { get; set; } = LoanStatus.Active;
     public string? Notes { get; set; }
+    public byte[] RowVersion { get; set; } = [];
 
     public DateTime CreatedAt { get; set; }
     public string CreatedBy { get; set; } = string.Empty;

@@ -85,10 +85,10 @@ public sealed class PayrollRunService : IPayrollRunService
                 .ThenInclude(p => p.Denomination)
             .FirstOrDefaultAsync(x => x.MonthYear == request.MonthYear && x.DepartmentCategory == normalizedCategory);
 
-        if (existingRun != null && existingRun.Status == PayrollRunStatus.Approved)
+        if (existingRun != null && (existingRun.Status == PayrollRunStatus.Approved || existingRun.Status == PayrollRunStatus.Paid))
         {
             return ApiResponse<PayrollRunDetailResponse>.Fail(
-                $"Payroll run for '{request.MonthYear}' ({normalizedCategory ?? "All"}) is already approved and locked.");
+                $"Payroll run for '{request.MonthYear}' ({normalizedCategory ?? "All"}) is already {existingRun.Status.ToString().ToLowerInvariant()} and locked.");
         }
 
         // 2. Fetch active employees with active contracts
@@ -116,10 +116,13 @@ public sealed class PayrollRunService : IPayrollRunService
             .Where(x => x.MonthYear == request.MonthYear && empIds.Contains(x.EmployeeId))
             .ToDictionaryAsync(x => x.EmployeeId);
 
-        // 4. Fetch active loans and advances
-        var activeLoans = await _context.LoansAndAdvances
+        // 4. Fetch active loans and advances (grouped by EmployeeId for O(1) lookup)
+        var loansByEmployee = (await _context.LoansAndAdvances
+            .AsNoTracking()
             .Where(x => empIds.Contains(x.EmployeeId) && x.Status == LoanStatus.Active && x.RemainingBalance > 0)
-            .ToListAsync();
+            .ToListAsync())
+            .GroupBy(l => l.EmployeeId)
+            .ToDictionary(g => g.Key, g => g.ToList());
 
         // 5. Initialize or clear existing run
         var now = DateTime.UtcNow;
@@ -158,8 +161,9 @@ public sealed class PayrollRunService : IPayrollRunService
                 continue; // Skip employee without an active contract
 
             attendanceMap.TryGetValue(emp.Id, out var attendance);
+            loansByEmployee.TryGetValue(emp.Id, out var employeeLoans);
 
-            var payslip = _calculationEngine.CalculatePayslip(emp, contract, attendance, activeLoans);
+            var payslip = _calculationEngine.CalculatePayslip(emp, contract, attendance, employeeLoans ?? []);
             payslip.PayrollRunId = run.Id;
             payslip.PayrollRun = run;
 
@@ -176,9 +180,7 @@ public sealed class PayrollRunService : IPayrollRunService
 
         await _context.SaveChangesAsync();
 
-        var pendingOtCount = await _context.AttendanceSummaries
-            .Where(s => s.MonthYear == request.MonthYear && empIds.Contains(s.EmployeeId) && s.PendingOvertimeMinutes > 0)
-            .CountAsync();
+        var pendingOtCount = attendanceMap.Values.Count(s => s.PendingOvertimeMinutes > 0);
 
         return ApiResponse<PayrollRunDetailResponse>.Ok(
             BuildDetailResponse(run, pendingOtCount),
@@ -194,6 +196,9 @@ public sealed class PayrollRunService : IPayrollRunService
         if (run is null)
             return ApiResponse<PayrollRunResponse>.Fail($"Payroll run with ID '{id}' was not found.");
 
+        if (run.Status == PayrollRunStatus.Paid)
+            return ApiResponse<PayrollRunResponse>.Fail("Payroll run has already been marked as Paid and is immutable.");
+
         if (run.Status == PayrollRunStatus.Approved)
             return ApiResponse<PayrollRunResponse>.Ok(run.ToResponse(), "Payroll run is already approved.");
 
@@ -203,8 +208,12 @@ public sealed class PayrollRunService : IPayrollRunService
             var startDate = new DateOnly(monthDate.Year, monthDate.Month, 1);
             var endDate = startDate.AddMonths(1).AddDays(-1);
 
-            var unresolvedExceptions = await _context.DailyAttendances
-                .CountAsync(d => d.Date >= startDate && d.Date <= endDate && d.HasException && !d.IsResolved);
+            var exceptionQuery = _context.DailyAttendances
+                .Where(d => d.Date >= startDate && d.Date <= endDate && d.HasException && !d.IsResolved);
+            if (!string.IsNullOrWhiteSpace(run.DepartmentCategory))
+                exceptionQuery = exceptionQuery.Where(d => d.Employee.Category == run.DepartmentCategory);
+
+            var unresolvedExceptions = await exceptionQuery.CountAsync();
 
             if (unresolvedExceptions > 0 && !allowOverride)
             {
@@ -220,9 +229,12 @@ public sealed class PayrollRunService : IPayrollRunService
             }
 
             // Overtime Hard Safety Gate: Check for unresolved pending overtime
-            var pendingOvertimeCount = await _context.AttendanceSummaries
-                .Where(s => s.MonthYear == run.MonthYear && s.PendingOvertimeMinutes > 0)
-                .CountAsync();
+            var pendingOtQuery = _context.AttendanceSummaries
+                .Where(s => s.MonthYear == run.MonthYear && s.PendingOvertimeMinutes > 0);
+            if (!string.IsNullOrWhiteSpace(run.DepartmentCategory))
+                pendingOtQuery = pendingOtQuery.Where(s => s.Employee.Category == run.DepartmentCategory);
+
+            var pendingOvertimeCount = await pendingOtQuery.CountAsync();
 
             if (pendingOvertimeCount > 0 && !allowOverride)
             {
@@ -238,52 +250,82 @@ public sealed class PayrollRunService : IPayrollRunService
             }
         }
 
-        var now = DateTime.UtcNow;
-        run.Status = PayrollRunStatus.Approved;
-        run.ApprovedBy = userId;
-        run.ApprovedAt = now;
-        run.UpdatedAt = now;
-        run.UpdatedBy = userId;
+        var tx = _context.Database.IsRelational() && _context.Database.CurrentTransaction is null
+            ? await _context.Database.BeginTransactionAsync()
+            : null;
 
-        // Apply loan & advance balance reductions
-        var empIds = run.Payslips.Where(p => p.TotalLess > 0).Select(p => p.EmployeeId).Distinct().ToList();
-        var loans = await _context.LoansAndAdvances
-            .Where(x => empIds.Contains(x.EmployeeId) && x.Status == LoanStatus.Active && x.RemainingBalance > 0)
-            .ToListAsync();
-
-        foreach (var payslip in run.Payslips.Where(p => p.TotalLess > 0))
+        try
         {
-            var empLoans = loans.Where(l => l.EmployeeId == payslip.EmployeeId).ToList();
+            var now = DateTime.UtcNow;
+            run.Status = PayrollRunStatus.Approved;
+            run.ApprovedBy = userId;
+            run.ApprovedAt = now;
+            run.UpdatedAt = now;
+            run.UpdatedBy = userId;
 
-            // 1. Deduct advances
-            var remainingAdvToDeduct = payslip.AdvanceSalaryDeduction;
-            foreach (var adv in empLoans.Where(l => l.Type == LoanType.SalaryAdvance))
+            // Apply loan & advance balance reductions
+            var empIds = run.Payslips.Where(p => p.TotalLess > 0).Select(p => p.EmployeeId).Distinct().ToList();
+            var loans = await _context.LoansAndAdvances
+                .Where(x => empIds.Contains(x.EmployeeId) && x.Status == LoanStatus.Active && x.RemainingBalance > 0)
+                .ToListAsync();
+
+            foreach (var payslip in run.Payslips.Where(p => p.TotalLess > 0))
             {
-                if (remainingAdvToDeduct <= 0) break;
-                var deduct = Math.Min(adv.RemainingBalance, remainingAdvToDeduct);
-                adv.RemainingBalance -= deduct;
-                remainingAdvToDeduct -= deduct;
-                if (adv.RemainingBalance <= 0) adv.Status = LoanStatus.Closed;
-                adv.UpdatedAt = now;
-                adv.UpdatedBy = userId;
+                var empLoans = loans.Where(l => l.EmployeeId == payslip.EmployeeId).ToList();
+
+                // 1. Deduct advances
+                var remainingAdvToDeduct = payslip.AdvanceSalaryDeduction;
+                foreach (var adv in empLoans.Where(l => l.Type == LoanType.SalaryAdvance))
+                {
+                    if (remainingAdvToDeduct <= 0) break;
+                    var deduct = Math.Min(adv.RemainingBalance, remainingAdvToDeduct);
+                    adv.RemainingBalance -= deduct;
+                    remainingAdvToDeduct -= deduct;
+                    if (adv.RemainingBalance <= 0) adv.Status = LoanStatus.Closed;
+                    adv.UpdatedAt = now;
+                    adv.UpdatedBy = userId;
+                }
+
+                // 2. Deduct term loans
+                var remainingLoanToDeduct = payslip.LoanDeduction;
+                foreach (var loan in empLoans.Where(l => l.Type == LoanType.Loan))
+                {
+                    if (remainingLoanToDeduct <= 0) break;
+                    var deduct = Math.Min(loan.RemainingBalance, remainingLoanToDeduct);
+                    loan.RemainingBalance -= deduct;
+                    remainingLoanToDeduct -= deduct;
+                    if (loan.RemainingBalance <= 0) loan.Status = LoanStatus.Closed;
+                    loan.UpdatedAt = now;
+                    loan.UpdatedBy = userId;
+                }
             }
 
-            // 2. Deduct term loans
-            var remainingLoanToDeduct = payslip.LoanDeduction;
-            foreach (var loan in empLoans.Where(l => l.Type == LoanType.Loan))
+            await _context.SaveChangesAsync();
+            if (tx != null)
             {
-                if (remainingLoanToDeduct <= 0) break;
-                var deduct = Math.Min(loan.RemainingBalance, remainingLoanToDeduct);
-                loan.RemainingBalance -= deduct;
-                remainingLoanToDeduct -= deduct;
-                if (loan.RemainingBalance <= 0) loan.Status = LoanStatus.Closed;
-                loan.UpdatedAt = now;
-                loan.UpdatedBy = userId;
+                await tx.CommitAsync();
+                await tx.DisposeAsync();
             }
+            return ApiResponse<PayrollRunResponse>.Ok(run.ToResponse(), "Payroll run approved and loan balances updated.");
         }
-
-        await _context.SaveChangesAsync();
-        return ApiResponse<PayrollRunResponse>.Ok(run.ToResponse(), "Payroll run approved and loan balances updated.");
+        catch (DbUpdateConcurrencyException)
+        {
+            if (tx != null)
+            {
+                await tx.RollbackAsync();
+                await tx.DisposeAsync();
+            }
+            return ApiResponse<PayrollRunResponse>.Fail("Payroll run or loan balances were modified concurrently. Please refresh and retry.");
+        }
+        catch
+        {
+            if (tx != null)
+            {
+                await tx.RollbackAsync();
+                await tx.DisposeAsync();
+            }
+            throw;
+        }
     }
 
     public async Task<ApiResponse<bool>> DeleteRunAsync(Guid id, string userId)
@@ -295,8 +337,8 @@ public sealed class PayrollRunService : IPayrollRunService
         if (run is null)
             return ApiResponse<bool>.Fail($"Payroll run with ID '{id}' was not found.");
 
-        if (run.Status == PayrollRunStatus.Approved)
-            return ApiResponse<bool>.Fail("Cannot delete an approved and locked payroll run.");
+        if (run.Status == PayrollRunStatus.Approved || run.Status == PayrollRunStatus.Paid)
+            return ApiResponse<bool>.Fail($"Cannot delete a {run.Status.ToString().ToLowerInvariant()} and locked payroll run.");
 
         _context.PayrollRuns.Remove(run);
         await _context.SaveChangesAsync();
