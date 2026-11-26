@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using NextGenBytes.ERP.Api.Authorization;
 using NextGenBytes.ERP.Application.Common;
 using NextGenBytes.ERP.Application.Payroll.DTOs;
@@ -23,6 +24,9 @@ public sealed class BiometricAttendanceController : ControllerBase
     private string CurrentUser => User.Identity?.Name ?? "system";
 
     [HttpPost("upload")]
+    [RequirePermission("Biometric.Manage")]
+    [EnableRateLimiting("biometric-ops")]
+    [RequestSizeLimit(20 * 1024 * 1024)]
     [EndpointSummary("Upload and parse biometric device log file (.dat / ATTLOG)")]
     [Consumes("multipart/form-data")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -35,6 +39,11 @@ public sealed class BiometricAttendanceController : ControllerBase
             return BadRequest(ApiResponse<BiometricUploadResponse>.Fail("No file was uploaded or the file is empty."));
         }
 
+        if (file.Length > 20 * 1024 * 1024)
+        {
+            return BadRequest(ApiResponse<BiometricUploadResponse>.Fail("Biometric log file exceeds the 20 MB maximum allowed size."));
+        }
+
         await using var stream = file.OpenReadStream();
         var result = await _biometricAttendanceService.UploadAndProcessDatAsync(stream, file.FileName, CurrentUser, ct);
         if (!result.Success)
@@ -44,6 +53,7 @@ public sealed class BiometricAttendanceController : ControllerBase
     }
 
     [HttpGet("daily")]
+    [RequirePermission("Payroll.View")]
     [EndpointSummary("Get paginated daily attendance records with shift pairing and exception details")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -63,6 +73,7 @@ public sealed class BiometricAttendanceController : ControllerBase
     }
 
     [HttpGet("exceptions")]
+    [RequirePermission("Payroll.View")]
     [EndpointSummary("Get unresolved attendance exceptions (missing check-ins/check-outs) for a month")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -81,6 +92,7 @@ public sealed class BiometricAttendanceController : ControllerBase
     }
 
     [HttpPost("exceptions/{id:guid}/resolve")]
+    [RequirePermission("Attendance.Override")]
     [EndpointSummary("Resolve an attendance exception by providing manual check-in/out times or marking exempt")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -97,6 +109,7 @@ public sealed class BiometricAttendanceController : ControllerBase
     }
 
     [HttpGet("exceptions/bulk-preview")]
+    [RequirePermission("Payroll.View")]
     [EndpointSummary("Preview bulk resolution of single punch exceptions with suggested shift end times")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -120,6 +133,7 @@ public sealed class BiometricAttendanceController : ControllerBase
     }
 
     [HttpPost("exceptions/bulk-resolve")]
+    [RequirePermission("Attendance.Override")]
     [EndpointSummary("Bulk resolve multiple attendance exceptions with suggested or custom punch-out times")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -136,6 +150,7 @@ public sealed class BiometricAttendanceController : ControllerBase
     }
 
     [HttpPost("sync-summary")]
+    [RequirePermission("Payroll.Manage")]
     [EndpointSummary("Aggregate daily biometric attendances into monthly AttendanceSummary roster for payroll")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -155,6 +170,7 @@ public sealed class BiometricAttendanceController : ControllerBase
     }
 
     [HttpPost("recalculate")]
+    [RequirePermission("Payroll.Manage")]
     [EndpointSummary("Recalculate daily attendance and monthly summaries from biometric punches and rosters")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]

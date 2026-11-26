@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState, useCallback } from "react"
 import * as signalR from "@microsoft/signalr"
 import { useQueryClient } from "@tanstack/react-query"
+import { useAuthStore } from "@/stores/auth.store"
 import type { LivePunchNotificationDto } from "@/types/biometric-attendance.types"
 
 export function useLiveAttendance(onPunchReceived?: (punch: LivePunchNotificationDto) => void) {
   const queryClient = useQueryClient()
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
+  const hasPayrollView = useAuthStore((s) => s.currentUser?.permissions?.includes("Payroll.View") ?? false)
   const connectionRef = useRef<signalR.HubConnection | null>(null)
   const [isConnected, setIsConnected] = useState(false)
   const [latestPunch, setLatestPunch] = useState<LivePunchNotificationDto | null>(null)
@@ -25,19 +28,26 @@ export function useLiveAttendance(onPunchReceived?: (punch: LivePunchNotificatio
     debounceTimerRef.current = setTimeout(() => {
       queryClient.invalidateQueries({ queryKey: ["daily-attendance"] })
       queryClient.invalidateQueries({ queryKey: ["attendance-exceptions"] })
-      queryClient.invalidateQueries({ queryKey: ["month-attendance"] })
+      queryClient.invalidateQueries({ queryKey: ["attendance"] })
     }, 400)
   }, [queryClient])
 
   useEffect(() => {
-    // Dynamic Hub URL resolving from env or current origin
-    const rawApiUrl = (import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE_URL || window.location.origin) as string
+    if (!isAuthenticated || !hasPayrollView) {
+      setIsConnected(false)
+      return
+    }
+
+    // Use relative path through dev proxy/origin unless explicit API base URL is configured
+    const rawApiUrl = (import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE_URL || "") as string
     const cleanBase = rawApiUrl.replace(/\/api\/v1\/?$/, "").replace(/\/$/, "")
-    const hubUrl = `${cleanBase}/hubs/attendance`
+    const hubUrl = cleanBase ? `${cleanBase}/hubs/attendance` : "/hubs/attendance"
 
     const connection = new signalR.HubConnectionBuilder()
       .withUrl(hubUrl, {
         transport: signalR.HttpTransportType.WebSockets | signalR.HttpTransportType.LongPolling,
+        accessTokenFactory: () => useAuthStore.getState().accessToken ?? "",
+        withCredentials: true,
       })
       .withAutomaticReconnect([0, 2000, 5000, 10000, 30000])
       .configureLogging(signalR.LogLevel.Warning)
@@ -53,13 +63,18 @@ export function useLiveAttendance(onPunchReceived?: (punch: LivePunchNotificatio
       }
     })
 
-    connection
+    let isDisposed = false
+    const startPromise = connection
       .start()
       .then(() => {
-        setIsConnected(true)
+        if (!isDisposed) {
+          setIsConnected(true)
+        }
       })
       .catch(() => {
-        setIsConnected(false)
+        if (!isDisposed) {
+          setIsConnected(false)
+        }
       })
 
     connection.onreconnecting(() => setIsConnected(false))
@@ -69,10 +84,14 @@ export function useLiveAttendance(onPunchReceived?: (punch: LivePunchNotificatio
     connectionRef.current = connection
 
     return () => {
+      isDisposed = true
       if (debounceTimerRef.current) {
         clearTimeout(debounceTimerRef.current)
       }
-      connection.stop()
+      // Wait for initial negotiate/start handshake to settle before stopping (prevents StrictMode console error)
+      void startPromise.finally(() => {
+        void connection.stop()
+      })
     }
   }, [scheduleQueryInvalidation])
 

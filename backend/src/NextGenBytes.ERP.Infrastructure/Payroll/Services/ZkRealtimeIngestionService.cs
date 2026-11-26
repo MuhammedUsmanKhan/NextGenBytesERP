@@ -74,10 +74,12 @@ public sealed class ZkRealtimeIngestionService : IZkRealtimeIngestionService
 
         var deviceMap = activeEmployees
             .Where(e => !string.IsNullOrWhiteSpace(e.BiometricDeviceId))
-            .ToDictionary(e => e.BiometricDeviceId!.Trim(), e => e);
+            .GroupBy(e => e.BiometricDeviceId!.Trim(), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
 
         var codeMap = activeEmployees
-            .ToDictionary(e => e.Code.Trim(), e => e, StringComparer.OrdinalIgnoreCase);
+            .GroupBy(e => e.Code.Trim(), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
 
         var shifts = await _context.ShiftDefinitions.ToListAsync(ct);
         var holidays = await _context.CompanyCalendarHolidays.ToListAsync(ct);
@@ -94,6 +96,21 @@ public sealed class ZkRealtimeIngestionService : IZkRealtimeIngestionService
             if (!deviceMap.TryGetValue(p.BiometricDeviceId.Trim(), out matchedEmp))
             {
                 codeMap.TryGetValue(p.BiometricDeviceId.Trim(), out matchedEmp);
+            }
+
+            bool isRecentMatch = Math.Abs((DateTime.UtcNow - p.Timestamp).TotalHours) <= 48;
+            if (isRecentMatch)
+            {
+                if (matchedEmp != null)
+                {
+                    _logger.LogInformation("[STAGE 3: MATCH SUCCESS] Biometric ID '{BioId}' (Punch: {Time:yyyy-MM-dd HH:mm:ss}) MATCHED Employee: '{Name}' (Code: {Code}, ID: {EmpId})",
+                        p.BiometricDeviceId, p.Timestamp, matchedEmp.FullName, matchedEmp.Code, matchedEmp.Id);
+                }
+                else
+                {
+                    _logger.LogWarning("[STAGE 3: MATCH FAILED] Biometric ID '{BioId}' (Punch: {Time:yyyy-MM-dd HH:mm:ss}) NOT FOUND in Employees table (BiometricDeviceId or Code)",
+                        p.BiometricDeviceId, p.Timestamp);
+                }
             }
 
             var rawLog = new RawPunchLog
@@ -135,19 +152,54 @@ public sealed class ZkRealtimeIngestionService : IZkRealtimeIngestionService
             .GroupBy(r => (r.EmployeeId, r.Date))
             .ToDictionary(g => g.Key, g => g.First());
 
-        var existingDailies = await _context.DailyAttendances
+        var existingDailies = (await _context.DailyAttendances
             .Where(d => affectedEmployeeIds.Contains(d.EmployeeId) && d.Date >= minDate && d.Date <= maxDate)
-            .ToDictionaryAsync(d => (d.EmployeeId, d.Date), ct);
+            .ToListAsync(ct))
+            .GroupBy(d => (d.EmployeeId, d.Date))
+            .ToDictionary(g => g.Key, g => g.First());
 
         foreach (var p in newPunches)
         {
+            // Only fire live UI notifications for recent punches (within last 24 hours)
+            bool isRecent = Math.Abs((DateTime.UtcNow - p.Timestamp).TotalHours) <= 24;
+            if (!isRecent)
+                continue;
+
             Employee? emp = null;
             if (!deviceMap.TryGetValue(p.BiometricDeviceId.Trim(), out emp))
             {
                 codeMap.TryGetValue(p.BiometricDeviceId.Trim(), out emp);
             }
 
-            if (emp == null) continue;
+            if (emp == null)
+            {
+                // Edge Case: Unregistered / unmapped biometric ID -> notify admins with warning badge
+                var unmappedNotification = new LivePunchNotificationDto
+                {
+                    EmployeeId = null,
+                    EmployeeCode = p.BiometricDeviceId,
+                    EmployeeName = $"Unregistered ID ({p.BiometricDeviceId})",
+                    DepartmentName = "Unmapped Device",
+                    PunchTime = p.Timestamp,
+                    Action = "CheckIn",
+                    ShiftName = "No Shift Assigned",
+                    IsDutyRoster = false,
+                    StatusText = $"Biometric punch captured for unmapped ID: {p.BiometricDeviceId}",
+                    BadgeVariant = "checkout",
+                    IsLate = false,
+                    LateMinutes = 0,
+                    DeviceName = deviceName
+                };
+                try
+                {
+                    await _notifier.NotifyLivePunchAsync(unmappedNotification, ct);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Failed to broadcast SignalR live punch notification for unmapped ID {Id}", p.BiometricDeviceId);
+                }
+                continue;
+            }
 
             var punchDate = DateOnly.FromDateTime(p.Timestamp);
             var punchTime = TimeOnly.FromDateTime(p.Timestamp);
@@ -162,7 +214,19 @@ public sealed class ZkRealtimeIngestionService : IZkRealtimeIngestionService
 
             if (isCheckIn)
             {
-                lateMins = ShiftPairingEngine.ComputeLateMinutes(punchTime, resolvedShift.ShiftStart, resolvedShift.GraceLateMinutes, resolvedShift.GraceMode);
+                if (resolvedShift.IsOvernightShift)
+                {
+                    lateMins = ShiftPairingEngine.ComputeLateMinutes(punchTime, resolvedShift.ShiftStart, resolvedShift.GraceLateMinutes, resolvedShift.GraceMode);
+                }
+                else if (punchTime >= new TimeOnly(17, 0))
+                {
+                    // Evening/night session check-in: not late against morning shift
+                    lateMins = 0;
+                }
+                else
+                {
+                    lateMins = ShiftPairingEngine.ComputeLateMinutes(punchTime, resolvedShift.ShiftStart, resolvedShift.GraceLateMinutes, resolvedShift.GraceMode);
+                }
                 isLate = lateMins > 0;
             }
 

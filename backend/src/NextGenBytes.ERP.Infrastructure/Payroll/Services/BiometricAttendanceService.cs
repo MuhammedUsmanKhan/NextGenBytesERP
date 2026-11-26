@@ -37,7 +37,16 @@ public sealed class BiometricAttendanceService : IBiometricAttendanceService
         var batchId = $"BATCH-{DateTime.UtcNow:yyyyMMddHHmmss}";
 
         // 1. Parse raw punches from file
-        var parsedPunches = await _datParser.ParseDatFileAsync(fileStream, ct);
+        List<ParsedPunchDto> parsedPunches;
+        try
+        {
+            parsedPunches = await _datParser.ParseDatFileAsync(fileStream, ct);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return ApiResponse<BiometricUploadResponse>.Fail(ex.Message);
+        }
+
         if (parsedPunches.Count == 0)
         {
             return ApiResponse<BiometricUploadResponse>.Fail("No valid biometric punches found in the file. (Verify format and timestamps).");
@@ -52,11 +61,13 @@ public sealed class BiometricAttendanceService : IBiometricAttendanceService
 
         var employeeMap = activeEmployees
             .Where(e => !string.IsNullOrWhiteSpace(e.BiometricDeviceId))
-            .ToDictionary(e => e.BiometricDeviceId!.Trim(), e => e);
+            .GroupBy(e => e.BiometricDeviceId!.Trim(), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
 
         // Also fallback to EmployeeCode match if device id matches employee code
         var employeeCodeMap = activeEmployees
-            .ToDictionary(e => e.Code.Trim(), e => e, StringComparer.OrdinalIgnoreCase);
+            .GroupBy(e => e.Code.Trim(), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
 
         // 3. Create RawPunchLog records with cross-source deduplication
         var minTs = parsedPunches.Min(p => p.Timestamp);
@@ -200,12 +211,14 @@ public sealed class BiometricAttendanceService : IBiometricAttendanceService
             .OrderBy(id => id)
             .ToList();
 
+        var discardedResetPunches = (_datParser as DatFileParser)?.LastDiscardedResetCount ?? 0;
+
         var response = new BiometricUploadResponse
         {
             BatchId = batchId,
             TotalLinesRead = parsedPunches.Count,
             ValidPunchesImported = rawLogs.Count,
-            DiscardedResetPunches = 24,
+            DiscardedResetPunches = discardedResetPunches,
             UnmappedPunches = unmappedCount,
             DailyRecordsCreated = dailyRecords.Count,
             ExceptionsFlagged = exceptionsFlagged,
@@ -344,7 +357,9 @@ public sealed class BiometricAttendanceService : IBiometricAttendanceService
                     ? "Single punch recorded. Checkout time is missing."
                     : "Punch exception detected.",
                 IsResolved = d.IsResolved,
-                ResolutionNotes = d.ResolutionNotes
+                ResolutionNotes = d.ResolutionNotes,
+                IsNightShift = d.IsNightShift,
+                TotalPunches = d.TotalPunches
             })
             .ToListAsync();
 
@@ -795,9 +810,11 @@ public sealed class BiometricAttendanceService : IBiometricAttendanceService
         // Self-heal any unmapped punches matching target employees
         var deviceMap = activeEmployees
             .Where(e => !string.IsNullOrWhiteSpace(e.BiometricDeviceId))
-            .ToDictionary(e => e.BiometricDeviceId!.Trim(), e => e);
+            .GroupBy(e => e.BiometricDeviceId!.Trim(), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
         var codeMap = activeEmployees
-            .ToDictionary(e => e.Code.Trim(), e => e, StringComparer.OrdinalIgnoreCase);
+            .GroupBy(e => e.Code.Trim(), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
 
         var unmappedLogs = await _context.RawPunchLogs
             .Where(p => !p.EmployeeId.HasValue && p.PunchTimestamp >= queryStartDt && p.PunchTimestamp < queryEndDt)
@@ -958,9 +975,11 @@ public sealed class BiometricAttendanceService : IBiometricAttendanceService
         }
 
         var grouped = dailyRecords.GroupBy(d => d.EmployeeId).ToDictionary(g => g.Key, g => g.ToList());
-        var existingSummaries = await _context.AttendanceSummaries
+        var existingSummaries = (await _context.AttendanceSummaries
             .Where(s => s.MonthYear == monthYear)
-            .ToDictionaryAsync(s => s.EmployeeId, ct);
+            .ToListAsync(ct))
+            .GroupBy(s => s.EmployeeId)
+            .ToDictionary(g => g.Key, g => g.First());
 
         var updatedCount = 0;
 
@@ -1099,114 +1118,91 @@ public sealed class BiometricAttendanceService : IBiometricAttendanceService
                 ["PendingOvertimeMinutes"] = totalPendingOtMins
             };
             var latestBiometricJson = JsonSerializer.Serialize(latestValuesDict);
+            var utcNow = DateTime.UtcNow;
 
-            const int maxRetries = 3;
-            for (int attempt = 1; attempt <= maxRetries; attempt++)
+            if (!existingSummaries.TryGetValue(emp.Id, out var summary))
             {
-                try
+                summary = new AttendanceSummary
                 {
-                    // Always read fresh summary from database immediately before saving
-                    var summary = await _context.AttendanceSummaries
-                        .FirstOrDefaultAsync(s => s.EmployeeId == emp.Id && s.MonthYear == monthYear, ct);
-
-                    if (summary == null)
-                    {
-                        summary = new AttendanceSummary
-                        {
-                            Id = Guid.NewGuid(),
-                            EmployeeId = emp.Id,
-                            MonthYear = monthYear,
-                            DaysPresent = daysPresent,
-                            AbsentDays = absentDays,
-                            WeeklyOffDays = weeklyOffDays,
-                            HolidayDays = holidayDays,
-                            TotalPayableDays = payableDays,
-                            TotalCalendarDays = totalCalendarDays,
-                            LateMinutes = lateMinutes,
-                            OvertimeMinutes = overtimeMinutes,
-                            OvertimeHours = Math.Round((decimal)overtimeMinutes / 60m, 2),
-                            NightShiftsCount = nightShiftsCount,
-                            NightShiftMinutes = nightShiftMinutes,
-                            PendingExceptionsCount = pendingExceptions,
-                            PendingOvertimeMinutes = totalPendingOtMins,
-                            OriginalBiometricValues = latestBiometricJson,
-                            LatestBiometricValues = latestBiometricJson,
-                            LastBiometricSyncAt = DateTime.UtcNow,
-                            CreatedAt = DateTime.UtcNow,
-                            CreatedBy = userId
-                        };
-                        _context.AttendanceSummaries.Add(summary);
-                    }
-                    else
-                    {
-                        var overriddenFields = summary.GetOverriddenFieldsSet();
-                        bool protectOvertime = overriddenFields.Contains(nameof(summary.OvertimeHours)) ||
-                                               overriddenFields.Contains(nameof(summary.OvertimeMinutes)) ||
-                                               overriddenFields.Contains("OvertimeHours") ||
-                                               overriddenFields.Contains("OvertimeMinutes");
-
-                        if (!overriddenFields.Contains(nameof(summary.DaysPresent)) && !overriddenFields.Contains("DaysPresent"))
-                            summary.DaysPresent = daysPresent;
-
-                        if (!overriddenFields.Contains(nameof(summary.AbsentDays)) && !overriddenFields.Contains("AbsentDays"))
-                            summary.AbsentDays = absentDays;
-
-                        summary.WeeklyOffDays = weeklyOffDays;
-                        summary.HolidayDays = holidayDays;
-                        summary.TotalCalendarDays = totalCalendarDays;
-                        summary.TotalPayableDays = activeContract?.PayType == PayType.DailyWage
-                            ? summary.DaysPresent
-                            : Math.Max(0m, (decimal)(totalCalendarDays - summary.AbsentDays));
-
-                        if (!overriddenFields.Contains(nameof(summary.LateMinutes)) && !overriddenFields.Contains("LateMinutes"))
-                            summary.LateMinutes = lateMinutes;
-
-                        if (!protectOvertime)
-                        {
-                            summary.OvertimeMinutes = overtimeMinutes;
-                            summary.OvertimeHours = Math.Round((decimal)overtimeMinutes / 60m, 2);
-                        }
-
-                        if (!overriddenFields.Contains(nameof(summary.NightShiftsCount)) && !overriddenFields.Contains("NightShiftsCount"))
-                            summary.NightShiftsCount = nightShiftsCount;
-
-                        if (!overriddenFields.Contains(nameof(summary.NightShiftMinutes)) && !overriddenFields.Contains("NightShiftMinutes"))
-                            summary.NightShiftMinutes = nightShiftMinutes;
-
-                        summary.PendingExceptionsCount = pendingExceptions;
-                        summary.PendingOvertimeMinutes = totalPendingOtMins;
-
-                        if (string.IsNullOrEmpty(summary.OriginalBiometricValues))
-                            summary.OriginalBiometricValues = latestBiometricJson;
-
-                        summary.LatestBiometricValues = latestBiometricJson;
-                        summary.LastBiometricSyncAt = DateTime.UtcNow;
-                        summary.UpdatedAt = DateTime.UtcNow;
-                        summary.UpdatedBy = userId;
-                    }
-
-                    await _context.SaveChangesAsync(ct);
-                    updatedCount++;
-                    break;
-                }
-                catch (DbUpdateConcurrencyException)
-                {
-                    foreach (var entry in _context.ChangeTracker.Entries<AttendanceSummary>().ToList())
-                    {
-                        if (entry.Entity.EmployeeId == emp.Id && entry.Entity.MonthYear == monthYear)
-                        {
-                            entry.State = EntityState.Detached;
-                        }
-                    }
-
-                    if (attempt >= maxRetries)
-                    {
-                        break;
-                    }
-
-                    await Task.Delay(50, ct);
-                }
+                    Id = Guid.NewGuid(),
+                    EmployeeId = emp.Id,
+                    MonthYear = monthYear,
+                    DaysPresent = daysPresent,
+                    AbsentDays = absentDays,
+                    WeeklyOffDays = weeklyOffDays,
+                    HolidayDays = holidayDays,
+                    TotalPayableDays = payableDays,
+                    TotalCalendarDays = totalCalendarDays,
+                    LateMinutes = lateMinutes,
+                    OvertimeMinutes = overtimeMinutes,
+                    OvertimeHours = Math.Round((decimal)overtimeMinutes / 60m, 2),
+                    NightShiftsCount = nightShiftsCount,
+                    NightShiftMinutes = nightShiftMinutes,
+                    PendingExceptionsCount = pendingExceptions,
+                    PendingOvertimeMinutes = totalPendingOtMins,
+                    OriginalBiometricValues = latestBiometricJson,
+                    LatestBiometricValues = latestBiometricJson,
+                    LastBiometricSyncAt = utcNow,
+                    CreatedAt = utcNow,
+                    CreatedBy = userId
+                };
+                _context.AttendanceSummaries.Add(summary);
+                existingSummaries[emp.Id] = summary;
             }
+            else
+            {
+                var overriddenFields = summary.GetOverriddenFieldsSet();
+                bool protectOvertime = overriddenFields.Contains(nameof(summary.OvertimeHours)) ||
+                                       overriddenFields.Contains(nameof(summary.OvertimeMinutes)) ||
+                                       overriddenFields.Contains("OvertimeHours") ||
+                                       overriddenFields.Contains("OvertimeMinutes");
+
+                if (!overriddenFields.Contains(nameof(summary.DaysPresent)) && !overriddenFields.Contains("DaysPresent"))
+                    summary.DaysPresent = daysPresent;
+
+                if (!overriddenFields.Contains(nameof(summary.AbsentDays)) && !overriddenFields.Contains("AbsentDays"))
+                    summary.AbsentDays = absentDays;
+
+                summary.WeeklyOffDays = weeklyOffDays;
+                summary.HolidayDays = holidayDays;
+                summary.TotalCalendarDays = totalCalendarDays;
+                summary.TotalPayableDays = activeContract?.PayType == PayType.DailyWage
+                    ? summary.DaysPresent
+                    : Math.Max(0m, (decimal)(totalCalendarDays - summary.AbsentDays));
+
+                if (!overriddenFields.Contains(nameof(summary.LateMinutes)) && !overriddenFields.Contains("LateMinutes"))
+                    summary.LateMinutes = lateMinutes;
+
+                if (!protectOvertime)
+                {
+                    summary.OvertimeMinutes = overtimeMinutes;
+                    summary.OvertimeHours = Math.Round((decimal)overtimeMinutes / 60m, 2);
+                }
+
+                if (!overriddenFields.Contains(nameof(summary.NightShiftsCount)) && !overriddenFields.Contains("NightShiftsCount"))
+                    summary.NightShiftsCount = nightShiftsCount;
+
+                if (!overriddenFields.Contains(nameof(summary.NightShiftMinutes)) && !overriddenFields.Contains("NightShiftMinutes"))
+                    summary.NightShiftMinutes = nightShiftMinutes;
+
+                summary.PendingExceptionsCount = pendingExceptions;
+                summary.PendingOvertimeMinutes = totalPendingOtMins;
+
+                if (string.IsNullOrEmpty(summary.OriginalBiometricValues))
+                    summary.OriginalBiometricValues = latestBiometricJson;
+
+                summary.LatestBiometricValues = latestBiometricJson;
+                summary.LastBiometricSyncAt = utcNow;
+                summary.UpdatedAt = utcNow;
+                summary.UpdatedBy = userId;
+            }
+
+            updatedCount++;
+        }
+
+        if (updatedCount > 0)
+        {
+            await _context.SaveChangesAsync(ct);
         }
 
         return ApiResponse<int>.Ok(updatedCount);

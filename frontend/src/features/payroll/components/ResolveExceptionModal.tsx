@@ -23,13 +23,24 @@ export default function ResolveExceptionModal({ isOpen, onClose, exception }: Pr
     if (exception) {
       const punchIn = exception.firstPunchIn || exception.recordedPunchIn
       const punchOut = exception.lastPunchOut || exception.recordedPunchOut
-      const isSingle =
-        exception.isSinglePunchMissing ||
-        exception.exceptionType === "SINGLE_PUNCH_MISSING" ||
-        (punchIn && punchOut && punchIn === punchOut)
 
-      setPunchInTime(punchIn ? punchIn.substring(0, 5) : "")
-      setPunchOutTime(punchOut && !isSingle ? punchOut.substring(0, 5) : "")
+      // For Unscheduled Night Shift: pick up the actual night session interval (e.g. 18:02 In, 08:00 Out)
+      const nightMatch = exception.resolutionNotes?.match(/Night:\s*([0-9:]+)\s*-\s*([0-9:]+)/i)
+
+      if (exception.exceptionType === "UNSCHEDULED_NIGHT_SHIFT" && nightMatch) {
+        setPunchInTime(nightMatch[1])
+        setPunchOutTime(nightMatch[2])
+      } else {
+        const isSingle =
+          exception.isSinglePunchMissing ||
+          exception.exceptionType === "SINGLE_PUNCH_MISSING" ||
+          (!punchOut && !!punchIn) ||
+          (punchIn && punchOut && punchIn === punchOut && !exception.isNightShift && (exception.totalPunches ?? 1) <= 1)
+
+        setPunchInTime(punchIn ? punchIn.substring(0, 5) : "")
+        setPunchOutTime(punchOut && !isSingle ? punchOut.substring(0, 5) : "")
+      }
+
       setMarkPresentWithStandardHours(false)
       setApproveAsNightShift(true)
       setApproveOvertime(true)
@@ -188,23 +199,25 @@ export default function ResolveExceptionModal({ isOpen, onClose, exception }: Pr
             </div>
           )}
 
-          {/* Preset Checkbox */}
-          <label className="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 hover:bg-slate-50/60 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={markPresentWithStandardHours}
-              onChange={(e) => setMarkPresentWithStandardHours(e.target.checked)}
-              className="mt-0.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-            />
-            <div className="text-xs">
-              <span className="font-medium text-slate-800">
-                Waive penalties & credit full shift hours
-              </span>
-              <p className="text-slate-400 text-[11px] mt-0.5">
-                Sets late minutes to 0 and credits standard shift duration.
-              </p>
-            </div>
-          </label>
+          {/* Preset Checkbox - hidden for night shifts as supervisor decides on 1.5x overtime multiplier */}
+          {exception.exceptionType !== "UNSCHEDULED_NIGHT_SHIFT" && (
+            <label className="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 hover:bg-slate-50/60 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={markPresentWithStandardHours}
+                onChange={(e) => setMarkPresentWithStandardHours(e.target.checked)}
+                className="mt-0.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+              />
+              <div className="text-xs">
+                <span className="font-medium text-slate-800">
+                  Waive penalties & credit full shift hours
+                </span>
+                <p className="text-slate-400 text-[11px] mt-0.5">
+                  Sets late minutes to 0 and credits standard shift duration.
+                </p>
+              </div>
+            </label>
+          )}
 
           {/* Resolution Notes */}
           <div>

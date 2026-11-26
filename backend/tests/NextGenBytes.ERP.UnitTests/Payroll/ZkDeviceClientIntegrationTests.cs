@@ -123,6 +123,27 @@ public class ZkDeviceClientIntegrationTests
         logs[99].BiometricDeviceId.Should().Be("E0099");
     }
 
+    [Fact]
+    public async Task PullAttendanceLogsAsync_ShouldUseBufferedRead_WhenDeviceSupportsCmdDataWrrq()
+    {
+        await using var server = new ZkK40MockServer { SupportBufferedRead = true };
+
+        var t1 = new DateTime(2026, 11, 24, 9, 0, 0);
+        var t2 = new DateTime(2026, 11, 24, 18, 0, 0);
+        server.EnqueuePunch("78", t1, punchState: 0);
+        server.EnqueuePunch("78", t2, punchState: 1);
+
+        var logs = await _client.PullAttendanceLogsAsync("127.0.0.1", server.Port);
+
+        server.BufferedReadRequestCount.Should().Be(1);
+        server.ReadLogsRequestCount.Should().Be(0);
+        logs.Should().HaveCount(2);
+        logs[0].BiometricDeviceId.Should().Be("78");
+        logs[0].Timestamp.Should().Be(t1);
+        logs[1].BiometricDeviceId.Should().Be("78");
+        logs[1].Timestamp.Should().Be(t2);
+    }
+
     [Theory]
     [InlineData(2026, 11, 20, 8, 0, 0)]
     [InlineData(2026, 1, 1, 0, 0, 0)]

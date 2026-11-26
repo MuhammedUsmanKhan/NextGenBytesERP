@@ -79,6 +79,7 @@ export interface AttendanceExceptionDto {
   exceptionType?: string | null
   description?: string | null
   isSinglePunchMissing: boolean
+  isNightShift?: boolean
   isResolved?: boolean
   resolutionNotes?: string | null
 }
@@ -226,7 +227,7 @@ export interface BiometricDeviceDto {
   name: string
   ipAddress: string
   port: number
-  commKey: number
+  hasCommKey?: boolean
   serialNumber?: string | null
   deviceModel: string
   firmwareVersion?: string | null

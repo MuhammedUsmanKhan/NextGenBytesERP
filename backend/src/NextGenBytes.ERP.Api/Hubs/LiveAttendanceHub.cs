@@ -1,7 +1,11 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
+using NextGenBytes.ERP.Api.Authorization;
 
 namespace NextGenBytes.ERP.Api.Hubs;
 
+[Authorize]
+[RequirePermission("Payroll.View")]
 public sealed class LiveAttendanceHub : Hub
 {
     public const string HubUrl = "/hubs/attendance";

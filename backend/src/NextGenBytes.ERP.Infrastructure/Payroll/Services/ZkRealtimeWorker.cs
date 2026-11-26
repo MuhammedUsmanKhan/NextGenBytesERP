@@ -42,12 +42,21 @@ public sealed class ZkRealtimeWorker : BackgroundService
                 var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
                 var zkClient = scope.ServiceProvider.GetRequiredService<IZkDeviceClient>();
                 var ingestionService = scope.ServiceProvider.GetRequiredService<IZkRealtimeIngestionService>();
+                var syncLockProvider = scope.ServiceProvider.GetRequiredService<IBiometricSyncLockProvider>();
 
                 var activeDevices = await context.BiometricDevices
                     .Where(d => d.IsActive)
                     .ToListAsync(stoppingToken);
 
+                var activeIds = activeDevices.Select(d => d.Id).ToHashSet();
+                foreach (var staleId in _lastDeviceSync.Keys.Where(id => !activeIds.Contains(id)).ToList())
+                {
+                    _lastDeviceSync.Remove(staleId);
+                }
+
                 var now = DateTime.UtcNow;
+                bool hasAuditableDeviceStateChange = false;
+                var heartbeatOnlyDeviceIds = new List<Guid>();
 
                 foreach (var device in activeDevices)
                 {
@@ -58,37 +67,76 @@ public sealed class ZkRealtimeWorker : BackgroundService
                         continue; // Not yet time to poll this specific device
                     }
 
+                    var deviceLock = syncLockProvider.GetLock(device.Id);
+                    if (!await deviceLock.WaitAsync(0, stoppingToken))
+                    {
+                        continue; // Skip when manual SyncNow is currently running for this device
+                    }
+
                     _lastDeviceSync[device.Id] = now;
 
                     try
                     {
-                        var punches = await zkClient.PullAttendanceLogsAsync(device.IpAddress, device.Port, device.CommKey, stoppingToken);
+                        var punches = await zkClient.PullAttendanceLogsAsync(device.IpAddress, device.Port, device.CommKey, device.DeviceModel, stoppingToken);
+                        bool wasAlreadyCleanOnline = device.Status == BiometricDeviceStatus.Online && string.IsNullOrEmpty(device.LastError);
 
-                        device.Status = BiometricDeviceStatus.Online;
-                        device.LastPingAt = DateTime.UtcNow;
-                        device.LastError = null;
-
+                        int ingested = 0;
                         if (punches.Count > 0)
                         {
-                            var ingested = await ingestionService.IngestPunchesAsync(punches, device.Name, stoppingToken);
+                            ingested = await ingestionService.IngestPunchesAsync(punches, device.Name, stoppingToken);
+                        }
+
+                        var utcNow = DateTime.UtcNow;
+                        if (ingested > 0 || !wasAlreadyCleanOnline)
+                        {
+                            device.Status = BiometricDeviceStatus.Online;
+                            device.LastPingAt = utcNow;
+                            device.LastError = null;
                             if (ingested > 0)
                             {
-                                device.LastSyncAt = DateTime.UtcNow;
+                                device.LastSyncAt = utcNow;
                                 _logger.LogInformation("Synced {Count} new punches from {DeviceName} ({Ip})", ingested, device.Name, device.IpAddress);
                             }
+
+                            device.UpdatedAt = utcNow;
+                            hasAuditableDeviceStateChange = true;
+                        }
+                        else if (context.Database.IsRelational())
+                        {
+                            heartbeatOnlyDeviceIds.Add(device.Id);
+                        }
+                        else
+                        {
+                            device.LastPingAt = utcNow;
+                            device.UpdatedAt = utcNow;
+                            hasAuditableDeviceStateChange = true;
                         }
                     }
                     catch (Exception devEx)
                     {
                         device.Status = BiometricDeviceStatus.Error;
                         device.LastError = devEx.Message;
+                        device.UpdatedAt = DateTime.UtcNow;
+                        hasAuditableDeviceStateChange = true;
                         _logger.LogWarning("ZKTeco sync failed for device {DeviceName} ({Ip}): {Msg}", device.Name, device.IpAddress, devEx.Message);
                     }
-
-                    device.UpdatedAt = DateTime.UtcNow;
+                    finally
+                    {
+                        deviceLock.Release();
+                    }
                 }
 
-                if (activeDevices.Count > 0)
+                if (heartbeatOnlyDeviceIds.Count > 0 && context.Database.IsRelational())
+                {
+                    var pingTimestamp = DateTime.UtcNow;
+                    await context.BiometricDevices
+                        .Where(d => heartbeatOnlyDeviceIds.Contains(d.Id))
+                        .ExecuteUpdateAsync(s => s
+                            .SetProperty(d => d.LastPingAt, pingTimestamp)
+                            .SetProperty(d => d.UpdatedAt, pingTimestamp), stoppingToken);
+                }
+
+                if (hasAuditableDeviceStateChange)
                 {
                     await context.SaveChangesAsync(stoppingToken);
                 }

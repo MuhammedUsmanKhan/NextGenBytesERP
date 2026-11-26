@@ -30,15 +30,16 @@ import type {
 
 const DAILY_ATTENDANCE_KEY = "daily-attendance"
 const ATTENDANCE_EXCEPTIONS_KEY = "attendance-exceptions"
-const MONTH_ATTENDANCE_KEY = "month-attendance"
+const MONTH_ATTENDANCE_KEY = "attendance"
 const BULK_RESOLVE_PREVIEW_KEY = "bulk-resolve-preview"
 const COMPANY_HOLIDAYS_KEY = "company-holidays"
 const BIOMETRIC_DEVICES_KEY = "biometric-devices"
 
-export function useDailyAttendance(params?: DailyAttendanceFilterParams) {
+export function useDailyAttendance(params?: DailyAttendanceFilterParams, enabled = true) {
   return useQuery({
     queryKey: [DAILY_ATTENDANCE_KEY, params],
     queryFn: () => getDailyAttendances(params),
+    enabled,
   })
 }
 

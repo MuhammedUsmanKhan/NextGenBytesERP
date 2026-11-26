@@ -110,6 +110,8 @@ public sealed class AttendanceExceptionResponse
 
     public bool IsResolved { get; init; }
     public string? ResolutionNotes { get; init; }
+    public bool IsNightShift { get; init; }
+    public int TotalPunches { get; init; }
 }
 
 public sealed class ResolveAttendanceExceptionRequest
@@ -201,7 +203,7 @@ public sealed class BiometricDeviceDto
     public string Name { get; init; } = string.Empty;
     public string IpAddress { get; init; } = string.Empty;
     public int Port { get; init; } = 4370;
-    public int CommKey { get; init; } = 0;
+    public bool HasCommKey { get; init; }
     public string? SerialNumber { get; init; }
     public string DeviceModel { get; init; } = "ZKTeco K40";
     public string? FirmwareVersion { get; init; }
@@ -228,7 +230,7 @@ public sealed class UpdateBiometricDeviceRequest
     public string Name { get; init; } = string.Empty;
     public string IpAddress { get; init; } = string.Empty;
     public int Port { get; init; } = 4370;
-    public int CommKey { get; init; } = 0;
+    public int? CommKey { get; init; }
     public bool IsActive { get; init; } = true;
     public int SyncIntervalSeconds { get; init; } = 30;
 }
