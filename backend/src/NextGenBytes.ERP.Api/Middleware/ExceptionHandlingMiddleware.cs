@@ -7,6 +7,11 @@ namespace NextGenBytes.ERP.Api.Middleware;
 
 public sealed class ExceptionHandlingMiddleware
 {
+    private static readonly JsonSerializerOptions CamelCaseJsonOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+    };
+
     private readonly RequestDelegate _next;
     private readonly ILogger<ExceptionHandlingMiddleware> _logger;
 
@@ -59,6 +64,9 @@ public sealed class ExceptionHandlingMiddleware
 
     private static async Task WriteErrorResponse(HttpContext context, HttpStatusCode statusCode, string message, List<string>? errors = null)
     {
+        if (context.Response.HasStarted)
+            return;
+
         context.Response.ContentType = "application/json";
         context.Response.StatusCode = (int)statusCode;
 
@@ -71,10 +79,7 @@ public sealed class ExceptionHandlingMiddleware
             traceId = context.TraceIdentifier
         };
 
-        var json = JsonSerializer.Serialize(response, new JsonSerializerOptions
-        {
-            PropertyNamingPolicy = JsonNamingPolicy.CamelCase
-        });
+        var json = JsonSerializer.Serialize(response, CamelCaseJsonOptions);
 
         await context.Response.WriteAsync(json);
     }
