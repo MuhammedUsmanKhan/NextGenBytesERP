@@ -1,19 +1,15 @@
 import { useState, useRef, useEffect } from "react"
 import { useNavigate } from "react-router-dom"
+import { useQueryClient } from "@tanstack/react-query"
 import { Search, Bell, Check, Trash, LogOut, LogIn, CheckSquare } from "lucide-react"
 import { useAuthStore } from "@/stores/auth.store"
 import { useNotificationStore } from "@/stores/notification.store"
 import { logout, logoutAll } from "@/api/auth.api"
 import { toast } from "sonner"
 
-const demoUsers = [
-  { name: "Admin", email: "admin@nexuserp.com", role: "Admin" },
-  { name: "Sarah Connor", email: "editor@nexuserp.com", role: "Editor" },
-  { name: "John Doe", email: "viewer@nexuserp.com", role: "Viewer" },
-]
-
 export function Header() {
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const currentUser = useAuthStore((s) => s.currentUser)
   const logoutStore = useAuthStore((s) => s.logout)
   const {
@@ -50,6 +46,8 @@ export function Header() {
       // proceed with local logout even if API call fails
     }
     logoutStore()
+    queryClient.clear()
+    useNotificationStore.setState({ notifications: [] })
     toast.success("Logged out successfully")
     navigate("/login", { replace: true })
   }
@@ -61,6 +59,8 @@ export function Header() {
       // proceed with local logout
     }
     logoutStore()
+    queryClient.clear()
+    useNotificationStore.setState({ notifications: [] })
     toast.success("Logged out of all sessions")
     navigate("/login", { replace: true })
   }
@@ -198,38 +198,9 @@ export function Header() {
                   <p className="text-xs font-semibold text-blue-800">{displayName}</p>
                   <p className="mt-0.5 text-[10px] font-medium text-blue-600">{currentUser?.email || ""}</p>
                   <span className="mt-1 inline-block rounded bg-blue-100 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-blue-700">
-                    Admin
+                    {currentUser?.roles?.join(", ") || "User"}
                   </span>
                 </div>
-              </div>
-
-              <div className="py-1">
-                <p className="px-4 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                  Switch Active User
-                </p>
-                {demoUsers.map((usr) => (
-                  <button
-                    key={usr.email}
-                    type="button"
-                    onClick={() => {
-                      toast.info(`Switched to ${usr.name} (simulated)`)
-                      setShowProfile(false)
-                    }}
-                    className={`flex w-full items-center justify-between px-4 py-2 text-xs transition-colors ${
-                      displayName === usr.name
-                        ? "bg-blue-50/40 font-semibold text-blue-700"
-                        : "text-slate-600 hover:bg-slate-50 hover:text-slate-950"
-                    }`}
-                  >
-                    <div className="text-left">
-                      <div>{usr.name}</div>
-                      <div className="text-[9px] font-normal text-slate-400">{usr.email}</div>
-                    </div>
-                    <span className="rounded bg-slate-100 px-1 py-0.5 text-[9px] font-medium text-slate-600">
-                      {usr.role}
-                    </span>
-                  </button>
-                ))}
               </div>
 
               <div className="py-1">

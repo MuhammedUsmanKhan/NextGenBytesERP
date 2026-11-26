@@ -8,6 +8,7 @@ import Login from "@/app/routes/Login"
 import { AuthInit } from "@/app/components/AuthInit"
 import { ProtectedRoute, GuestRoute } from "@/routes/ProtectedRoute"
 import { ModuleRoute } from "@/routes/ModuleRoute"
+import { PermissionRoute } from "@/routes/PermissionRoute"
 
 // Route-level code-splitting (Lazy loading heavy feature chunks)
 const Dashboard = lazy(() => import("@/app/routes/Dashboard"))
@@ -64,33 +65,43 @@ export default function App() {
 
                   {/* Payroll Module */}
                   <Route element={<ModuleRoute module="payroll" />}>
-                    <Route path="payroll" element={<Navigate to="/payroll/employees" replace />} />
-                    <Route path="payroll/employees" element={<EmployeeListPage />} />
-                    <Route path="payroll/attendance" element={<AttendancePage />} />
-                    <Route path="payroll/loans" element={<LoansPage />} />
-                    <Route path="payroll/runs" element={<PayrollRunsPage />} />
-                    <Route path="payroll/reports" element={<PayrollReportsPage />} />
+                    <Route element={<PermissionRoute permission="Payroll.View" />}>
+                      <Route path="payroll" element={<Navigate to="/payroll/employees" replace />} />
+                      <Route path="payroll/employees" element={<EmployeeListPage />} />
+                      <Route path="payroll/attendance" element={<AttendancePage />} />
+                      <Route path="payroll/loans" element={<LoansPage />} />
+                      <Route path="payroll/runs" element={<PayrollRunsPage />} />
+                      <Route path="payroll/reports" element={<PayrollReportsPage />} />
+                    </Route>
                   </Route>
 
                   {/* Definitions Module */}
                   <Route element={<ModuleRoute module="definitions" />}>
-                    <Route path="definitions" element={<Definitions />} />
+                    <Route element={<PermissionRoute permission="Definitions.View" />}>
+                      <Route path="definitions" element={<Definitions />} />
+                    </Route>
                   </Route>
 
                   {/* Inventory & Products Module */}
                   <Route element={<ModuleRoute module="inventory" />}>
-                    <Route path="products" element={<Products />} />
-                    <Route path="inventory/opening-stock" element={<InventoryOpeningStock />} />
-                    <Route path="inventory/stock" element={<InventoryPage />} />
-                    <Route path="inventory/transactions" element={<InventoryTransactions />} />
+                    <Route element={<PermissionRoute permission="Products.View" />}>
+                      <Route path="products" element={<Products />} />
+                    </Route>
+                    <Route element={<PermissionRoute permission="Inventory.View" />}>
+                      <Route path="inventory/opening-stock" element={<InventoryOpeningStock />} />
+                      <Route path="inventory/stock" element={<InventoryPage />} />
+                      <Route path="inventory/transactions" element={<InventoryTransactions />} />
+                    </Route>
                   </Route>
 
                   {/* Sales Orders Module */}
                   <Route element={<ModuleRoute module="salesOrders" />}>
-                    <Route path="sales" element={<Sales />} />
-                    <Route path="sales/sales-orders/new" element={<SalesOrderForm />} />
-                    <Route path="sales/sales-orders/:id/edit" element={<SalesOrderForm />} />
-                    <Route path="sales/sales-orders/:id" element={<SalesOrderView />} />
+                    <Route element={<PermissionRoute permission="Orders.View" />}>
+                      <Route path="sales" element={<Sales />} />
+                      <Route path="sales/sales-orders/new" element={<SalesOrderForm />} />
+                      <Route path="sales/sales-orders/:id/edit" element={<SalesOrderForm />} />
+                      <Route path="sales/sales-orders/:id" element={<SalesOrderView />} />
+                    </Route>
                   </Route>
 
                   {/* Purchases Module */}
@@ -98,11 +109,19 @@ export default function App() {
                     <Route path="purchases" element={<Purchases />} />
                   </Route>
 
-                  {/* Administration Module */}
+                  {/* Administration & Audit Logs */}
                   <Route element={<ModuleRoute module="administration" />}>
-                    <Route path="users" element={<Users />} />
-                    <Route path="roles" element={<Roles />} />
-                    <Route path="audit-logs" element={<AuditLogs />} />
+                    <Route element={<PermissionRoute permission="Users.View" />}>
+                      <Route path="users" element={<Users />} />
+                    </Route>
+                    <Route element={<PermissionRoute permission="Roles.Manage" />}>
+                      <Route path="roles" element={<Roles />} />
+                    </Route>
+                  </Route>
+                  <Route element={<ModuleRoute module="auditLogs" />}>
+                    <Route element={<PermissionRoute permission="AuditLogs.View" />}>
+                      <Route path="audit-logs" element={<AuditLogs />} />
+                    </Route>
                   </Route>
 
                   {/* Common / Ungated */}

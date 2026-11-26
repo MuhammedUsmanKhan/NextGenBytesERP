@@ -70,7 +70,7 @@ export const useAuthStore = create<AuthState>((set) => ({
       const user = decodeUser(token)
       set({ accessToken: token, currentUser: user, isAuthenticated: true })
     } else {
-      set({ accessToken: null, isAuthenticated: false })
+      set({ accessToken: null, currentUser: null, isAuthenticated: false })
     }
   },
 

@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react"
+import { useState, useEffect, useMemo, lazy, Suspense } from "react"
 import {
   CalendarCheck,
   Search,
@@ -27,39 +27,40 @@ import {
   Info,
   Radio,
 } from "lucide-react"
-import { CompanyHolidayModal } from "./CompanyHolidayModal"
-import { EmployeeAttendanceCalendarDrawer } from "./EmployeeAttendanceCalendarDrawer"
-import { BiometricDevicesModal } from "./BiometricDevicesModal"
 import { EmployeeCombobox } from "./EmployeeCombobox"
 import { useDefinitionList } from "@/hooks"
 import { useMonthAttendance, useBulkUpsertAttendance, useRevertBiometric, useForceRecalculate } from "../hooks/useAttendance"
 import { useEmployeeList } from "../hooks/useEmployees"
 import { usePayrollRuns } from "../hooks/usePayrollRuns"
-import { AttendanceOverrideReasonModal } from "./AttendanceOverrideReasonModal"
-import { AttendanceAuditHistoryModal } from "./AttendanceAuditHistoryModal"
-import { AttendanceForceRecalculateModal } from "./AttendanceForceRecalculateModal"
-import { AttendanceRevertBiometricModal } from "./AttendanceRevertBiometricModal"
 import {
   useDailyAttendance,
   useAttendanceExceptions,
   useSyncBiometricSummary,
   useRecalculateAttendance,
 } from "../hooks/useBiometricAttendance"
-import BiometricUploadModal from "./BiometricUploadModal"
-import ResolveExceptionModal from "./ResolveExceptionModal"
-import { BulkResolveModal } from "./BulkResolveModal"
-import ShiftSchedulesTab from "./ShiftSchedulesTab"
-import ShiftRosterTab from "./ShiftRosterTab"
-import AttendanceRulesTab from "./AttendanceRulesTab"
-import { OvertimeApprovalsTab } from "./OvertimeApprovalsTab"
-import { OvertimePoliciesTab } from "./OvertimePoliciesTab"
-import { OvertimeRateBreakdownDrawer } from "./OvertimeRateBreakdownDrawer"
-import { MonthlyOvertimeAdjustmentModal } from "./MonthlyOvertimeAdjustmentModal"
 import { useOvertimeRequests } from "../hooks/useOvertime"
 import { OvertimeRequestStatus } from "@/types/overtime.types"
 import { PayType } from "@/types/employee.types"
 import type { UpsertAttendanceItem, AttendanceSummaryDto } from "@/types/attendance.types"
 import type { AttendanceExceptionDto } from "@/types/biometric-attendance.types"
+
+const CompanyHolidayModal = lazy(() => import("./CompanyHolidayModal").then((m) => ({ default: m.CompanyHolidayModal })))
+const EmployeeAttendanceCalendarDrawer = lazy(() => import("./EmployeeAttendanceCalendarDrawer").then((m) => ({ default: m.EmployeeAttendanceCalendarDrawer })))
+const BiometricDevicesModal = lazy(() => import("./BiometricDevicesModal").then((m) => ({ default: m.BiometricDevicesModal })))
+const AttendanceOverrideReasonModal = lazy(() => import("./AttendanceOverrideReasonModal").then((m) => ({ default: m.AttendanceOverrideReasonModal })))
+const AttendanceAuditHistoryModal = lazy(() => import("./AttendanceAuditHistoryModal").then((m) => ({ default: m.AttendanceAuditHistoryModal })))
+const AttendanceForceRecalculateModal = lazy(() => import("./AttendanceForceRecalculateModal").then((m) => ({ default: m.AttendanceForceRecalculateModal })))
+const AttendanceRevertBiometricModal = lazy(() => import("./AttendanceRevertBiometricModal").then((m) => ({ default: m.AttendanceRevertBiometricModal })))
+const BiometricUploadModal = lazy(() => import("./BiometricUploadModal"))
+const ResolveExceptionModal = lazy(() => import("./ResolveExceptionModal"))
+const BulkResolveModal = lazy(() => import("./BulkResolveModal").then((m) => ({ default: m.BulkResolveModal })))
+const ShiftSchedulesTab = lazy(() => import("./ShiftSchedulesTab"))
+const ShiftRosterTab = lazy(() => import("./ShiftRosterTab"))
+const AttendanceRulesTab = lazy(() => import("./AttendanceRulesTab"))
+const OvertimeApprovalsTab = lazy(() => import("./OvertimeApprovalsTab").then((m) => ({ default: m.OvertimeApprovalsTab })))
+const OvertimePoliciesTab = lazy(() => import("./OvertimePoliciesTab").then((m) => ({ default: m.OvertimePoliciesTab })))
+const OvertimeRateBreakdownDrawer = lazy(() => import("./OvertimeRateBreakdownDrawer").then((m) => ({ default: m.OvertimeRateBreakdownDrawer })))
+const MonthlyOvertimeAdjustmentModal = lazy(() => import("./MonthlyOvertimeAdjustmentModal").then((m) => ({ default: m.MonthlyOvertimeAdjustmentModal })))
 
 type ActiveTab = "roster" | "daily" | "exceptions" | "duty-roster" | "shifts" | "rules" | "overtime-approvals" | "overtime-policies"
 
@@ -219,7 +220,7 @@ export default function AttendancePage() {
     hasException: dailyHasException,
     page: dailyPage,
     pageSize: dailyPageSize,
-  })
+  }, activeTab === "daily")
 
   // Sync server data into local editable state for roster
   useEffect(() => {
@@ -457,7 +458,7 @@ export default function AttendancePage() {
 
       return true
     })
-  }, [exceptions, exceptionFilterType, exceptionSearch])
+  }, [exceptions, selectedEmployeeId, exceptionFilterType, exceptionSearch])
 
   const paginatedExceptions = useMemo(() => {
     const start = (exceptionPage - 1) * exceptionPageSize
@@ -465,63 +466,53 @@ export default function AttendancePage() {
   }, [filteredExceptions, exceptionPage, exceptionPageSize])
 
   const renderPunchDetails = (ex: AttendanceExceptionDto) => {
+    // Check if multi-session details are present in resolutionNotes
+    const sessionMatch = ex.resolutionNotes?.match(/Day:\s*([0-9:]+\s*-\s*[0-9:]+)\s*\|\s*Night:\s*([0-9:]+\s*-\s*[0-9:]+)/i)
+    if (sessionMatch) {
+      return (
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-mono font-medium bg-amber-50 text-amber-900 border border-amber-200/60">
+            Day: {sessionMatch[1]}
+          </span>
+          <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-mono font-medium bg-indigo-50 text-indigo-900 border border-indigo-200/60">
+            Night: {sessionMatch[2]}
+          </span>
+        </div>
+      )
+    }
+
     const pIn = ex.firstPunchIn || ex.recordedPunchIn
     const pOut = ex.lastPunchOut || ex.recordedPunchOut
     const isSingle =
       ex.isSinglePunchMissing ||
       ex.exceptionType === "SINGLE_PUNCH_MISSING" ||
-      (pIn && pOut && pIn === pOut)
+      (!pOut && !!pIn) ||
+      (pIn && pOut && pIn === pOut && !ex.isNightShift && (ex.totalPunches ?? 1) <= 1)
 
     if (pIn && isSingle) {
       return (
-        <span className="text-slate-800 font-medium">
+        <span className="text-slate-800 font-mono font-medium">
           In: {pIn.substring(0, 5)}{" "}
-          <span className="text-amber-600 font-semibold">(No Out)</span>
+          <span className="text-amber-600 font-semibold font-sans text-xs">(No Out)</span>
         </span>
       )
     }
     if (!pIn && pOut) {
       return (
-        <span className="text-slate-800 font-medium">
+        <span className="text-slate-800 font-mono font-medium">
           Out: {pOut.substring(0, 5)}{" "}
-          <span className="text-amber-600 font-semibold">(No In)</span>
+          <span className="text-amber-600 font-semibold font-sans text-xs">(No In)</span>
         </span>
       )
     }
-    if (pIn && pOut && pIn !== pOut) {
-      // Determine if checkout occurred on the next calendar day
-      const isOvernight =
-        pOut < pIn ||
-        (pIn.startsWith("08:") && pOut.startsWith("08:")) ||
-        ex.exceptionType === "UNSCHEDULED_NIGHT_SHIFT"
-
-      const isDoubleShift = pIn.startsWith("08:") && pOut.startsWith("08:")
-
+    if (pIn && pOut) {
       return (
-        <div className="flex items-center gap-1.5 flex-wrap">
-          <span className="text-slate-800 font-medium">
-            {pIn.substring(0, 5)} - {pOut.substring(0, 5)}
-          </span>
-          {isOvernight && (
-            <span
-              className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${
-                isDoubleShift
-                  ? "bg-purple-50 text-purple-700 border-purple-200"
-                  : "bg-indigo-50 text-indigo-700 border-indigo-200"
-              }`}
-              title={
-                isDoubleShift
-                  ? "24-Hour Continuous Double Shift (Day Shift + Overnight Shift)"
-                  : "Overnight shift (Punched out on the following morning)"
-              }
-            >
-              {isDoubleShift ? "+1d (24h Double)" : "+1d Next Day"}
-            </span>
-          )}
-        </div>
+        <span className="text-slate-800 font-mono font-medium">
+          {pIn.substring(0, 5)} - {pOut.substring(0, 5)}
+        </span>
       )
     }
-    return <span className="text-slate-400">--:--</span>
+    return <span className="text-slate-400 font-mono">--:--</span>
   }
 
   const rowList = useMemo(() => {
@@ -1516,13 +1507,39 @@ export default function AttendancePage() {
                           <span className="text-slate-600">{row.shiftName || "Standard"}</span>
                         </td>
                         <td className="py-2.5 px-4 font-mono font-semibold text-slate-800">
-                          {row.firstPunchIn ? row.firstPunchIn.substring(0, 5) : "--:--"}
+                          {(() => {
+                            const match = row.resolutionNotes?.match(/Day:\s*([0-9:]+\s*-\s*[0-9:]+)/i)
+                            return (
+                              <div className="flex flex-col">
+                                <span>{row.firstPunchIn ? row.firstPunchIn.substring(0, 5) : "--:--"}</span>
+                                {match && (
+                                  <span className="text-[10px] font-normal text-amber-800 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200/50 mt-0.5 inline-block whitespace-nowrap">
+                                    Day: {match[1]}
+                                  </span>
+                                )}
+                              </div>
+                            )
+                          })()}
                         </td>
                         <td className="py-2.5 px-4 font-mono font-semibold text-slate-800">
-                          {row.lastPunchOut ? row.lastPunchOut.substring(0, 5) : "--:--"}
+                          {(() => {
+                            const match = row.resolutionNotes?.match(/Night:\s*([0-9:]+\s*-\s*[0-9:]+)/i)
+                            return (
+                              <div className="flex flex-col">
+                                <span>{row.lastPunchOut ? row.lastPunchOut.substring(0, 5) : "--:--"}</span>
+                                {match && (
+                                  <span className="text-[10px] font-normal text-indigo-800 bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-200/50 mt-0.5 inline-block whitespace-nowrap">
+                                    Night: {match[1]}
+                                  </span>
+                                )}
+                              </div>
+                            )
+                          })()}
                         </td>
                         <td className="py-2.5 px-4 text-center font-mono text-slate-500">
-                          {row.totalPunches}
+                          <span className={`px-2 py-0.5 rounded text-xs font-semibold ${row.totalPunches >= 4 ? "bg-purple-50 text-purple-700 border border-purple-200" : ""}`}>
+                            {row.totalPunches}
+                          </span>
                         </td>
                         <td className="py-2.5 px-4 text-right font-mono">
                           {row.lateMinutes > 0 ? (
@@ -1884,155 +1901,177 @@ export default function AttendancePage() {
 
       {/* Tab 4: Duty Roster & Scheduling */}
       {activeTab === "duty-roster" && (
-        <ShiftRosterTab monthYear={monthYear} selectedEmployeeId={selectedEmployeeId} />
+        <Suspense fallback={<div className="py-10 text-center text-xs text-slate-400">Loading Duty Roster...</div>}>
+          <ShiftRosterTab monthYear={monthYear} selectedEmployeeId={selectedEmployeeId} />
+        </Suspense>
       )}
 
       {/* Tab 5: Shift Schedules & Policies */}
       {activeTab === "shifts" && (
-        <ShiftSchedulesTab departments={departments} />
+        <Suspense fallback={<div className="py-10 text-center text-xs text-slate-400">Loading Shift Schedules...</div>}>
+          <ShiftSchedulesTab departments={departments} />
+        </Suspense>
       )}
 
       {/* Tab 6: Attendance Rules & Policies */}
       {activeTab === "rules" && (
-        <AttendanceRulesTab />
+        <Suspense fallback={<div className="py-10 text-center text-xs text-slate-400">Loading Attendance Rules...</div>}>
+          <AttendanceRulesTab />
+        </Suspense>
       )}
 
       {/* Tab 7: Overtime Approvals Queue */}
       {activeTab === "overtime-approvals" && (
-        <OvertimeApprovalsTab
-          currentMonthYear={monthYear}
-          employees={masterEmployees}
-          selectedEmployeeId={selectedEmployeeId}
-        />
+        <Suspense fallback={<div className="py-10 text-center text-xs text-slate-400">Loading Overtime Queue...</div>}>
+          <OvertimeApprovalsTab
+            currentMonthYear={monthYear}
+            employees={masterEmployees}
+            selectedEmployeeId={selectedEmployeeId}
+          />
+        </Suspense>
       )}
 
       {/* Tab 8: Overtime Policies */}
       {activeTab === "overtime-policies" && (
-        <OvertimePoliciesTab
-          departments={departments}
-          employees={employees}
-        />
+        <Suspense fallback={<div className="py-10 text-center text-xs text-slate-400">Loading Overtime Policies...</div>}>
+          <OvertimePoliciesTab
+            departments={departments}
+            employees={employees}
+          />
+        </Suspense>
       )}
 
-      {/* Biometric Upload Modal */}
-      <BiometricUploadModal
-        isOpen={isUploadModalOpen}
-        onClose={() => setIsUploadModalOpen(false)}
-        onSuccess={() => {
-          refetch()
-        }}
-      />
+      <Suspense fallback={null}>
+        {isUploadModalOpen && (
+          <BiometricUploadModal
+            isOpen={isUploadModalOpen}
+            onClose={() => setIsUploadModalOpen(false)}
+            onSuccess={() => {
+              refetch()
+            }}
+          />
+        )}
 
-      {/* Biometric Live Devices Manager Modal (ZKTeco K40 Real-Time) */}
-      <BiometricDevicesModal
-        isOpen={isDevicesModalOpen}
-        onClose={() => setIsDevicesModalOpen(false)}
-      />
+        {isDevicesModalOpen && (
+          <BiometricDevicesModal
+            isOpen={isDevicesModalOpen}
+            onClose={() => setIsDevicesModalOpen(false)}
+          />
+        )}
 
-      {/* Exception Resolution Modal */}
-      <ResolveExceptionModal
-        isOpen={Boolean(selectedException)}
-        exception={selectedException}
-        onClose={() => setSelectedException(null)}
-      />
+        {selectedException && (
+          <ResolveExceptionModal
+            isOpen={Boolean(selectedException)}
+            exception={selectedException}
+            onClose={() => setSelectedException(null)}
+          />
+        )}
 
-      {/* Bulk Exception Resolution Modal */}
-      <BulkResolveModal
-        isOpen={isBulkResolveModalOpen}
-        onClose={() => setIsBulkResolveModalOpen(false)}
-        monthYear={monthYear}
-      />
+        {isBulkResolveModalOpen && (
+          <BulkResolveModal
+            isOpen={isBulkResolveModalOpen}
+            onClose={() => setIsBulkResolveModalOpen(false)}
+            monthYear={monthYear}
+          />
+        )}
 
-      {/* Company Holiday Modal */}
-      <CompanyHolidayModal
-        isOpen={isHolidayModalOpen}
-        onClose={() => setIsHolidayModalOpen(false)}
-        monthYear={monthYear}
-      />
+        {isHolidayModalOpen && (
+          <CompanyHolidayModal
+            isOpen={isHolidayModalOpen}
+            onClose={() => setIsHolidayModalOpen(false)}
+            monthYear={monthYear}
+          />
+        )}
 
-      {/* Employee Attendance Calendar Slide-Over Drawer */}
-      <EmployeeAttendanceCalendarDrawer
-        isOpen={isCalendarDrawerOpen}
-        onClose={() => {
-          setIsCalendarDrawerOpen(false)
-          setSelectedCalendarEmployeeId(null)
-        }}
-        employee={activeCalendarEmployee}
-        monthYear={monthYear}
-        onViewDailyPunches={(empId) => {
-          setSelectedEmployeeId(empId)
-          setActiveTab("daily")
-          setIsCalendarDrawerOpen(false)
-        }}
-        onResolveException={(exc) => {
-          setSelectedException(exc)
-        }}
-      />
+        {isCalendarDrawerOpen && (
+          <EmployeeAttendanceCalendarDrawer
+            isOpen={isCalendarDrawerOpen}
+            onClose={() => {
+              setIsCalendarDrawerOpen(false)
+              setSelectedCalendarEmployeeId(null)
+            }}
+            employee={activeCalendarEmployee}
+            monthYear={monthYear}
+            onViewDailyPunches={(empId) => {
+              setSelectedEmployeeId(empId)
+              setActiveTab("daily")
+              setIsCalendarDrawerOpen(false)
+            }}
+            onResolveException={(exc) => {
+              setSelectedException(exc)
+            }}
+          />
+        )}
 
-      {/* Attendance Override Reason Modal */}
-      <AttendanceOverrideReasonModal
-        isOpen={isOverrideReasonModalOpen}
-        onClose={() => setIsOverrideReasonModalOpen(false)}
-        onConfirm={handleConfirmOverrideReason}
-        dirtyCount={dirtyCount}
-        isSubmitting={bulkMutation.isPending}
-      />
+        {isOverrideReasonModalOpen && (
+          <AttendanceOverrideReasonModal
+            isOpen={isOverrideReasonModalOpen}
+            onClose={() => setIsOverrideReasonModalOpen(false)}
+            onConfirm={handleConfirmOverrideReason}
+            dirtyCount={dirtyCount}
+            isSubmitting={bulkMutation.isPending}
+          />
+        )}
 
-      {/* Attendance Change Audit History Modal */}
-      <AttendanceAuditHistoryModal
-        isOpen={isAuditModalOpen}
-        onClose={() => setIsAuditModalOpen(false)}
-        summary={selectedAuditSummary}
-      />
+        {isAuditModalOpen && (
+          <AttendanceAuditHistoryModal
+            isOpen={isAuditModalOpen}
+            onClose={() => setIsAuditModalOpen(false)}
+            summary={selectedAuditSummary}
+          />
+        )}
 
-      {/* Attendance Force Recalculate Modal */}
-      <AttendanceForceRecalculateModal
-        isOpen={isForceRecalcModalOpen}
-        onClose={() => setIsForceRecalcModalOpen(false)}
-        onConfirm={handleConfirmForceRecalculate}
-        monthYear={monthYear}
-        isSubmitting={forceRecalcMutation.isPending}
-      />
+        {isForceRecalcModalOpen && (
+          <AttendanceForceRecalculateModal
+            isOpen={isForceRecalcModalOpen}
+            onClose={() => setIsForceRecalcModalOpen(false)}
+            onConfirm={handleConfirmForceRecalculate}
+            monthYear={monthYear}
+            isSubmitting={forceRecalcMutation.isPending}
+          />
+        )}
 
-      {/* Attendance Revert to Biometric Modal */}
-      <AttendanceRevertBiometricModal
-        isOpen={isRevertModalOpen}
-        onClose={() => setIsRevertModalOpen(false)}
-        onConfirm={handleConfirmRevertBiometric}
-        summary={selectedRevertSummary}
-        isSubmitting={revertMutation.isPending}
-      />
+        {isRevertModalOpen && (
+          <AttendanceRevertBiometricModal
+            isOpen={isRevertModalOpen}
+            onClose={() => setIsRevertModalOpen(false)}
+            onConfirm={handleConfirmRevertBiometric}
+            summary={selectedRevertSummary}
+            isSubmitting={revertMutation.isPending}
+          />
+        )}
 
-      {/* Rate-Aware Overtime Breakdown Drawer */}
-      <OvertimeRateBreakdownDrawer
-        isOpen={Boolean(selectedBreakdownSummary)}
-        onClose={() => setSelectedBreakdownSummary(null)}
-        employeeName={selectedBreakdownSummary?.employeeName || ""}
-        employeeCode={selectedBreakdownSummary?.employeeCode || ""}
-        monthYear={monthYear}
-        breakdownJson={selectedBreakdownSummary?.overtimeRateBreakdownJson}
-        overtimeMinutes={selectedBreakdownSummary?.overtimeMinutes || 0}
-        overtimeHours={selectedBreakdownSummary?.overtimeHours}
-        finalPayableAmount={selectedBreakdownSummary?.finalPayableOvertimeAmount}
-        onOpenAdjustModal={() => {
-          setSelectedAdjustSummary(selectedBreakdownSummary)
-          setSelectedBreakdownSummary(null)
-        }}
-      />
+        {selectedBreakdownSummary && (
+          <OvertimeRateBreakdownDrawer
+            isOpen={Boolean(selectedBreakdownSummary)}
+            onClose={() => setSelectedBreakdownSummary(null)}
+            employeeName={selectedBreakdownSummary?.employeeName || ""}
+            employeeCode={selectedBreakdownSummary?.employeeCode || ""}
+            monthYear={monthYear}
+            breakdownJson={selectedBreakdownSummary?.overtimeRateBreakdownJson}
+            overtimeMinutes={selectedBreakdownSummary?.overtimeMinutes || 0}
+            overtimeHours={selectedBreakdownSummary?.overtimeHours}
+            finalPayableAmount={selectedBreakdownSummary?.finalPayableOvertimeAmount}
+            onOpenAdjustModal={() => {
+              setSelectedAdjustSummary(selectedBreakdownSummary)
+              setSelectedBreakdownSummary(null)
+            }}
+          />
+        )}
 
-      {/* Monthly Overtime Audited Adjustment Modal */}
-      {selectedAdjustSummary && (
-        <MonthlyOvertimeAdjustmentModal
-          isOpen={Boolean(selectedAdjustSummary)}
-          onClose={() => setSelectedAdjustSummary(null)}
-          employeeId={selectedAdjustSummary.employeeId}
-          employeeName={selectedAdjustSummary.employeeName}
-          employeeCode={selectedAdjustSummary.employeeCode}
-          monthYear={monthYear}
-          basicRate={selectedAdjustSummary.basicRate}
-          dailyShiftHours={selectedAdjustSummary.dailyShiftHours}
-        />
-      )}
+        {selectedAdjustSummary && (
+          <MonthlyOvertimeAdjustmentModal
+            isOpen={Boolean(selectedAdjustSummary)}
+            onClose={() => setSelectedAdjustSummary(null)}
+            employeeId={selectedAdjustSummary.employeeId}
+            employeeName={selectedAdjustSummary.employeeName}
+            employeeCode={selectedAdjustSummary.employeeCode}
+            monthYear={monthYear}
+            basicRate={selectedAdjustSummary.basicRate}
+            dailyShiftHours={selectedAdjustSummary.dailyShiftHours}
+          />
+        )}
+      </Suspense>
     </div>
   )
 }

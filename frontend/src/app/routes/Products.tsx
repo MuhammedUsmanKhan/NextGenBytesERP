@@ -116,12 +116,10 @@ export default function Products() {
   }
 
   const handleProductTypeChange = useCallback((productTypeId: string) => {
-    console.log("[Products] handleProductTypeChange called:", productTypeId)
     setCurrentProductTypeId(productTypeId || null)
   }, [])
 
   const handleCategoryChange = useCallback((categoryId: string) => {
-    console.log("[Products] handleCategoryChange called:", categoryId)
     setSelectedCategoryId(categoryId || null)
   }, [])
 

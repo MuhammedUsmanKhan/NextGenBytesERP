@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useState, lazy, Suspense } from "react"
 import { useNavigate } from "react-router-dom"
 import {
   ShoppingBag,
@@ -14,17 +14,12 @@ import {
   RefreshCw,
   TrendingUp,
 } from "lucide-react"
-import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  Cell,
-} from "recharts"
+import { ChartSkeleton } from "@/features/dashboard/components/ChartSkeleton"
 import { useNotificationStore } from "@/stores/notification.store"
+
+const DashboardRevenueChart = lazy(
+  () => import("@/features/dashboard/components/DashboardRevenueChart")
+)
 
 const salesData = [
   { month: "Jan", revenue: 18500 },
@@ -46,7 +41,6 @@ export default function Dashboard() {
   const addNotification = useNotificationStore((s) => s.addNotification)
   const [loading, setLoading] = useState(false)
   const [lowStockCount, setLowStockCount] = useState(12)
-  const [activeIndex, setActiveIndex] = useState<number | null>(null)
   const [data, setData] = useState(salesData)
 
   const simulateApiRefresh = () => {
@@ -207,61 +201,9 @@ export default function Dashboard() {
             <p className="text-xs text-slate-400 mt-1">Overview of monthly revenue in USD currency.</p>
           </div>
 
-          <div className="h-64 mt-6">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={data} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                <XAxis
-                  dataKey="month"
-                  axisLine={false}
-                  tickLine={false}
-                  tick={{ fill: "#94a3b8", fontSize: 11, fontWeight: 500 }}
-                />
-                <YAxis
-                  axisLine={false}
-                  tickLine={false}
-                  tick={{ fill: "#94a3b8", fontSize: 11, fontWeight: 500 }}
-                  tickFormatter={(val) => `$${val >= 1000 ? (val / 1000).toFixed(0) + "k" : val}`}
-                />
-                <Tooltip
-                  cursor={{ fill: "#f8fafc" }}
-                  content={({ active, payload }) => {
-                    if (active && payload && payload.length) {
-                      return (
-                        <div className="bg-slate-950 text-white px-3 py-2 rounded-lg text-xs font-mono shadow-md border border-slate-800">
-                          <p className="font-semibold">{payload[0].payload.month}</p>
-                          <p className="text-emerald-400 mt-0.5">
-                            Revenue: ${payload[0].value?.toLocaleString()}
-                          </p>
-                        </div>
-                      )
-                    }
-                    return null
-                  }}
-                />
-                <Bar
-                  dataKey="revenue"
-                  radius={[6, 6, 0, 0]}
-                  onMouseEnter={(_, index) => setActiveIndex(index)}
-                  onMouseLeave={() => setActiveIndex(null)}
-                >
-                  {data.map((entry, index) => (
-                    <Cell
-                      key={`cell-${index}`}
-                      fill={
-                        activeIndex === index
-                          ? "#2563eb"
-                          : entry.revenue > 100000
-                          ? "#e2e8f0"
-                          : "#f1f5f9"
-                      }
-                      stroke={activeIndex === index ? "#1d4ed8" : "none"}
-                    />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
+          <Suspense fallback={<div className="mt-6"><ChartSkeleton title="Loading revenue chart..." /></div>}>
+            <DashboardRevenueChart data={data} />
+          </Suspense>
 
           <div className="mt-4 pt-4 border-t border-slate-50 flex items-center justify-between text-[11px] text-slate-400">
             <span className="flex items-center gap-1">

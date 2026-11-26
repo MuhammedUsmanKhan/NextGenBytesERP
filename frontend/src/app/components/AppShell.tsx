@@ -1,9 +1,16 @@
-import { useState, Suspense } from "react"
+import { useState, Suspense, lazy } from "react"
 import { Outlet } from "react-router-dom"
 import { SidebarContext } from "@/hooks/useSidebar"
+import { useAuthStore } from "@/stores/auth.store"
+import { useModuleStore } from "@/stores/module.store"
 import { Sidebar } from "./Sidebar"
 import { Header } from "./Header"
-import { LivePunchToast } from "@/features/payroll/components/LivePunchToast"
+
+const LivePunchToast = lazy(() =>
+  import("@/features/payroll/components/LivePunchToast").then((m) => ({
+    default: m.LivePunchToast,
+  }))
+)
 
 function RouteLoadingFallback() {
   return (
@@ -15,6 +22,8 @@ function RouteLoadingFallback() {
 
 export function AppShell() {
   const [collapsed, setCollapsed] = useState(false)
+  const isPayrollEnabled = useModuleStore((s) => s.isModuleEnabled("payroll"))
+  const canViewPayroll = useAuthStore((s) => s.currentUser?.permissions?.includes("Payroll.View") ?? false)
 
   return (
     <SidebarContext.Provider value={{ collapsed, setCollapsed }}>
@@ -30,7 +39,11 @@ export function AppShell() {
             </div>
           </main>
         </div>
-        <LivePunchToast />
+        {isPayrollEnabled && canViewPayroll && (
+          <Suspense fallback={null}>
+            <LivePunchToast />
+          </Suspense>
+        )}
       </div>
     </SidebarContext.Provider>
   )

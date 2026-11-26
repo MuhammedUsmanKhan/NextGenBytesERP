@@ -21,7 +21,9 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
-    console.error("Uncaught error in React ErrorBoundary:", error, errorInfo)
+    if (import.meta.env.DEV) {
+      console.error("Uncaught error in React ErrorBoundary:", error, errorInfo)
+    }
   }
 
   public render() {
@@ -35,10 +37,10 @@ export class ErrorBoundary extends Component<Props, State> {
             <div>
               <h2 className="text-lg font-bold text-slate-900">Application Rendering Exception</h2>
               <p className="text-xs text-slate-500 mt-1">
-                An unexpected component rendering error occurred. The details have been logged to the browser console.
+                An unexpected rendering error occurred. Reload the page to recover.
               </p>
             </div>
-            {this.state.error && (
+            {import.meta.env.DEV && this.state.error && (
               <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-left font-mono text-xs text-rose-600 max-h-36 overflow-y-auto">
                 {this.state.error.message}
               </div>

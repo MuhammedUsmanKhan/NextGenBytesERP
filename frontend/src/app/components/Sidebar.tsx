@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react"
 import { NavLink, useLocation } from "react-router-dom"
-import { motion } from "motion/react"
 import { cn } from "@/lib/utils"
 import { useSidebar } from "@/hooks/useSidebar"
+import { useAuthStore } from "@/stores/auth.store"
 import { useModuleStore, type ActiveModules } from "@/stores/module.store"
 import {
   LayoutDashboard,
@@ -33,10 +33,13 @@ interface NavItem {
   icon: React.ComponentType<{ className?: string }>
   path?: string
   module?: keyof ActiveModules
+  permission?: string
   children?: {
     name: string
     path: string
     icon?: React.ComponentType<{ className?: string }>
+    module?: keyof ActiveModules
+    permission?: string
   }[]
 }
 
@@ -46,44 +49,46 @@ const navigation: NavItem[] = [
     name: "Payroll",
     icon: Banknote,
     module: "payroll",
+    permission: "Payroll.View",
     children: [
-      { name: "Employees", icon: Users, path: "/payroll/employees" },
-      { name: "Attendance", icon: CalendarCheck, path: "/payroll/attendance" },
-      { name: "Advances & Loans", icon: CreditCard, path: "/payroll/loans" },
-      { name: "Payroll Runs", icon: Calculator, path: "/payroll/runs" },
-      { name: "Reports & Denominations", icon: BarChart3, path: "/payroll/reports" },
+      { name: "Employees", icon: Users, path: "/payroll/employees", permission: "Payroll.View" },
+      { name: "Attendance", icon: CalendarCheck, path: "/payroll/attendance", permission: "Payroll.View" },
+      { name: "Advances & Loans", icon: CreditCard, path: "/payroll/loans", permission: "Payroll.View" },
+      { name: "Payroll Runs", icon: Calculator, path: "/payroll/runs", permission: "Payroll.View" },
+      { name: "Reports & Denominations", icon: BarChart3, path: "/payroll/reports", permission: "Payroll.View" },
     ],
   },
   {
     name: "Sales",
     icon: ShoppingBag,
     module: "salesOrders",
+    permission: "Orders.View",
     children: [
-      { name: "Sales Orders", icon: ShoppingBag, path: "/sales" },
+      { name: "Sales Orders", icon: ShoppingBag, path: "/sales", permission: "Orders.View" },
     ],
   },
   { name: "Purchases", icon: Briefcase, path: "/purchases", module: "purchases" },
-  { name: "Definitions", icon: Sliders, path: "/definitions", module: "definitions" },
-  { name: "Products", icon: Package, path: "/products", module: "inventory" },
+  { name: "Definitions", icon: Sliders, path: "/definitions", module: "definitions", permission: "Definitions.View" },
+  { name: "Products", icon: Package, path: "/products", module: "inventory", permission: "Products.View" },
   {
     name: "Inventory",
     icon: Warehouse,
     module: "inventory",
+    permission: "Inventory.View",
     children: [
-      { name: "Opening Stock", icon: ClipboardList, path: "/inventory/opening-stock" },
-      { name: "Stock Summary", icon: Layers, path: "/inventory/stock" },
-      { name: "Transactions", icon: ArrowLeftRight, path: "/inventory/transactions" },
+      { name: "Opening Stock", icon: ClipboardList, path: "/inventory/opening-stock", permission: "Inventory.View" },
+      { name: "Stock Summary", icon: Layers, path: "/inventory/stock", permission: "Inventory.View" },
+      { name: "Transactions", icon: ArrowLeftRight, path: "/inventory/transactions", permission: "Inventory.View" },
     ],
   },
   { name: "Reports", icon: BarChart3, path: "/reports" },
   {
     name: "Administration",
     icon: Shield,
-    module: "administration",
     children: [
-      { name: "Users", icon: Users, path: "/users" },
-      { name: "Roles", icon: Shield, path: "/roles" },
-      { name: "Audit Logs", icon: History, path: "/audit-logs" },
+      { name: "Users", icon: Users, path: "/users", module: "administration", permission: "Users.View" },
+      { name: "Roles", icon: Shield, path: "/roles", module: "administration", permission: "Roles.Manage" },
+      { name: "Audit Logs", icon: History, path: "/audit-logs", module: "auditLogs", permission: "AuditLogs.View" },
     ],
   },
   { name: "Settings", icon: Settings, path: "/settings" },
@@ -93,14 +98,26 @@ export function Sidebar() {
   const { collapsed, setCollapsed } = useSidebar()
   const { pathname } = useLocation()
   const { isModuleEnabled, fetchModules } = useModuleStore()
+  const userPermissions = useAuthStore((s) => s.currentUser?.permissions ?? [])
+  const hasPerm = (perm?: string) => !perm || userPermissions.includes(perm)
 
   useEffect(() => {
     fetchModules()
   }, [fetchModules])
 
-  const visibleNavigation = navigation.filter(
-    (item) => !item.module || isModuleEnabled(item.module)
-  )
+  const visibleNavigation = navigation
+    .filter((item) => (!item.module || isModuleEnabled(item.module)) && hasPerm(item.permission))
+    .map((item) =>
+      item.children
+        ? {
+            ...item,
+            children: item.children.filter(
+              (child) => (!child.module || isModuleEnabled(child.module)) && hasPerm(child.permission)
+            ),
+          }
+        : item
+    )
+    .filter((item) => !item.children || item.children.length > 0)
 
   const defaultExpanded = visibleNavigation
     .filter((item) => item.children && item.children.length > 0)
@@ -108,19 +125,19 @@ export function Sidebar() {
     .map((item) => item.name)
 
   const [expandedGroups, setExpandedGroups] = useState<string[]>(defaultExpanded)
-  const [lastPath, setLastPath] = useState(pathname)
 
-  if (pathname !== lastPath) {
+  useEffect(() => {
     const names = visibleNavigation
       .filter((item) => item.children && item.children.length > 0)
       .filter((item) => item.children?.some((child) => pathname.startsWith(child.path)))
       .map((item) => item.name)
-    setLastPath(pathname)
-    setExpandedGroups((prev) => {
-      const next = new Set([...prev, ...names])
-      return Array.from(next)
-    })
-  }
+    if (names.length > 0) {
+      setExpandedGroups((prev) => {
+        const missing = names.filter((n) => !prev.includes(n))
+        return missing.length > 0 ? [...prev, ...missing] : prev
+      })
+    }
+  }, [pathname])
 
   const toggleGroup = (name: string) => {
     setExpandedGroups((prev) =>
@@ -132,10 +149,11 @@ export function Sidebar() {
     children.some((child) => pathname.startsWith(child.path))
 
   return (
-    <motion.aside
-      animate={{ width: collapsed ? 76 : 260 }}
-      transition={{ duration: 0.25, ease: "easeInOut" }}
-      className="flex flex-col border-r border-slate-100 bg-white flex-shrink-0 relative select-none"
+    <aside
+      className={cn(
+        "flex flex-col border-r border-slate-100 bg-white flex-shrink-0 relative select-none transition-[width] duration-200 ease-in-out",
+        collapsed ? "w-[76px]" : "w-[260px]"
+      )}
     >
       <div className="flex h-16 items-center border-b border-slate-100 px-4 overflow-hidden">
         <div className="flex items-center gap-3">
@@ -143,13 +161,9 @@ export function Sidebar() {
             <span className="text-lg font-bold text-white font-display">E</span>
           </div>
           {!collapsed && (
-            <motion.span
-              initial={{ opacity: 0, x: -10 }}
-              animate={{ opacity: 1, x: 0 }}
-              className="truncate text-lg font-bold text-slate-900 font-display tracking-tight"
-            >
+            <span className="truncate text-lg font-bold text-slate-900 font-display tracking-tight">
               NexusERP
-            </motion.span>
+            </span>
           )}
         </div>
       </div>
@@ -182,13 +196,9 @@ export function Sidebar() {
                       )}
                     />
                     {!collapsed && (
-                      <motion.span
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        className="truncate"
-                      >
+                      <span className="truncate">
                         {item.name}
-                      </motion.span>
+                      </span>
                     )}
                   </>
                 )}
@@ -222,13 +232,9 @@ export function Sidebar() {
                 />
                 {!collapsed && (
                   <>
-                    <motion.span
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      className="flex-1 text-left truncate"
-                    >
+                    <span className="flex-1 text-left truncate">
                       {item.name}
-                    </motion.span>
+                    </span>
                     <ChevronDown
                       className={cn(
                         "h-4 w-4 text-slate-400 transition-transform",
@@ -240,13 +246,7 @@ export function Sidebar() {
               </button>
 
               {expanded && !collapsed && (
-                <motion.div
-                  initial={{ height: 0, opacity: 0 }}
-                  animate={{ height: "auto", opacity: 1 }}
-                  exit={{ height: 0, opacity: 0 }}
-                  transition={{ duration: 0.2 }}
-                  className="overflow-hidden"
-                >
+                <div className="overflow-hidden transition-all duration-150">
                   <div className="ml-2 mt-1 space-y-1 border-l border-slate-100 pl-3">
                     {item.children.map((child) => (
                       <NavLink
@@ -274,7 +274,7 @@ export function Sidebar() {
                       </NavLink>
                     ))}
                   </div>
-                </motion.div>
+                </div>
               )}
             </div>
           )
@@ -297,6 +297,6 @@ export function Sidebar() {
           )}
         </button>
       </div>
-    </motion.aside>
+    </aside>
   )
 }

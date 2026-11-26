@@ -100,10 +100,16 @@ export default function PayrollReportsPage() {
       "Coins",
     ];
 
+    const escapeCsvCell = (value: string | number | null | undefined) => {
+      const raw = String(value ?? "")
+      const neutralized = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw
+      return `"${neutralized.replace(/"/g, '""')}"`
+    }
+
     const rows = runDetail.payslips.map((p) => [
-      `"${p.employeeCode}"`,
-      `"${p.employeeName}"`,
-      `"${p.departmentName || "General"}"`,
+      escapeCsvCell(p.employeeCode),
+      escapeCsvCell(p.employeeName),
+      escapeCsvCell(p.departmentName || "General"),
       p.basicRate,
       p.grossSalary,
       p.absentDays,
@@ -130,20 +136,20 @@ export default function PayrollReportsPage() {
       p.denomination?.coinsRemainder ?? 0,
     ]);
 
-    const csvContent =
-      "data:text/csv;charset=utf-8," +
-      [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
+    const csvText = [
+      headers.map((h) => escapeCsvCell(h)).join(","),
+      ...rows.map((r) => r.join(",")),
+    ].join("\n");
 
-    const encodedUri = encodeURI(csvContent);
+    const blob = new Blob(["\uFEFF", csvText], { type: "text/csv;charset=utf-8;" });
+    const objectUrl = URL.createObjectURL(blob);
     const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute(
-      "download",
-      `Payroll_Report_${runDetail.run.monthYear || selectedMonth}.csv`
-    );
+    link.href = objectUrl;
+    link.download = `Payroll_Report_${runDetail.run.monthYear || selectedMonth}.csv`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(objectUrl);
   };
 
   return (

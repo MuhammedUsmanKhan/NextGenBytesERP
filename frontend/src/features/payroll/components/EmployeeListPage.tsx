@@ -261,7 +261,11 @@ export default function EmployeeListPage() {
                       <td className="py-3 px-4">
                         <div className="font-bold text-slate-900">{emp.fullName}</div>
                         {emp.designation && <div className="text-[11px] text-slate-500">{emp.designation}</div>}
-                        {emp.cnic && <div className="text-[10px] text-slate-400 font-mono">{emp.cnic}</div>}
+                        {emp.cnic && (
+                          <div className="text-[10px] text-slate-400 font-mono">
+                            {emp.cnic.length > 4 ? `${"*".repeat(Math.max(4, emp.cnic.length - 4))}${emp.cnic.slice(-4)}` : "****"}
+                          </div>
+                        )}
                       </td>
                       <td className="py-3 px-4">
                         <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">

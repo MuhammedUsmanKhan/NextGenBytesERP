@@ -16,7 +16,10 @@ export default function Users() {
 
   const handleOpenAssignModal = (user: UserDto) => {
     setActiveAssignUser(user)
-    setSelectedRoleIds(user.roles)
+    const mappedIds = user.roles
+      .map((rVal) => allRoles?.find((r) => r.id === rVal || r.name === rVal)?.id)
+      .filter((id): id is string => Boolean(id))
+    setSelectedRoleIds(mappedIds)
   }
 
   const handleCheckboxToggle = (roleId: string) => {
@@ -157,13 +160,14 @@ export default function Users() {
 
           <div className="space-y-3">
             {filteredUsers.map((usr) =>
-              usr.roles.map((roleId) => {
-                const matchedRole = allRoles?.find((r) => r.id === roleId)
-                const roleName = matchedRole?.name || roleId
+              usr.roles.map((roleKey) => {
+                const matchedRole = allRoles?.find((r) => r.id === roleKey || r.name === roleKey)
+                const roleName = matchedRole?.name || roleKey
+                const resolvedRoleId = matchedRole?.id || roleKey
                 const desc = matchedRole?.description || "Custom operational scope"
                 return (
                   <div
-                    key={`${usr.id}-${roleId}`}
+                    key={`${usr.id}-${roleKey}`}
                     className="p-4 bg-slate-50 border border-slate-100 rounded-xl hover:border-slate-200 transition-all flex items-start gap-3.5 relative group"
                   >
                     <div className="w-9 h-9 bg-white border border-slate-200/60 rounded-lg flex items-center justify-center text-slate-500 shadow-sm">
@@ -176,7 +180,9 @@ export default function Users() {
                         {usr.email}
                       </p>
                     </div>
-                    <RemoveRoleButton userId={usr.id} roleId={roleId} />
+                    {matchedRole?.id && (
+                      <RemoveRoleButton userId={usr.id} roleId={resolvedRoleId} />
+                    )}
                   </div>
                 )
               })

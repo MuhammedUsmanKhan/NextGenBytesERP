@@ -1,49 +1,40 @@
 import { useState } from "react"
-import { Shield, Plus, X, Check, Trash2, Loader2 } from "lucide-react"
-import { useRoles, useCreateRole, useAssignPermissions } from "@/hooks/useRoles"
+import { Shield, Plus, X, Check, Loader2 } from "lucide-react"
+import { useRoles, useCreateRole, useAssignPermissions, useRemovePermission } from "@/hooks/useRoles"
+import { usePermissions } from "@/hooks/usePermissions"
 import { useNotificationStore } from "@/stores/notification.store"
-import type { RoleDto } from "@/types"
-
-const fallbackPermissions = [
-  "Orders.View",
-  "Orders.Edit",
-  "Orders.Delete",
-  "Users.View",
-  "Users.Edit",
-  "Users.Delete",
-  "Roles.Manage",
-  "Definitions.View",
-  "Definitions.Edit",
-  "Reports.Export",
-  "Settings.Modify",
-]
+import type { PermissionDto, RoleDto } from "@/types"
 
 export default function Roles() {
   const { data: roles, isLoading, isError, refetch } = useRoles()
+  const { data: allPermissions = [] } = usePermissions()
   const addNotification = useNotificationStore((s) => s.addNotification)
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
   const [isManageModalOpen, setIsManageModalOpen] = useState(false)
   const [selectedRole, setSelectedRole] = useState<RoleDto | null>(null)
   const [roleName, setRoleName] = useState("")
   const [roleDesc, setRoleDesc] = useState("")
-  const [rolePerms, setRolePerms] = useState<string[]>([])
+  const [rolePermIds, setRolePermIds] = useState<string[]>([])
 
   const handleOpenCreateModal = () => {
     setRoleName("")
     setRoleDesc("")
-    setRolePerms([])
+    setRolePermIds([])
     setIsCreateModalOpen(true)
   }
 
   const handleOpenManageModal = (role: RoleDto) => {
     setSelectedRole(role)
-    setRolePerms(role.permissions)
+    const mappedIds = role.permissions
+      .map((permName) => allPermissions.find((p) => p.name === permName || p.id === permName)?.id)
+      .filter((id): id is string => Boolean(id))
+    setRolePermIds(mappedIds)
     setIsManageModalOpen(true)
   }
 
-  const handleTogglePermission = (perm: string) => {
-    setRolePerms((prev) =>
-      prev.includes(perm) ? prev.filter((p) => p !== perm) : [...prev, perm]
+  const handleTogglePermission = (permId: string) => {
+    setRolePermIds((prev) =>
+      prev.includes(permId) ? prev.filter((p) => p !== permId) : [...prev, permId]
     )
   }
 
@@ -141,9 +132,6 @@ export default function Roles() {
                         </p>
                       </div>
                     </div>
-                    {role.name !== "Admin" && (
-                      <DeleteRoleButton roleName={role.name} />
-                    )}
                   </div>
 
                   <p className="text-[11px] text-slate-500 leading-normal font-medium bg-slate-50/70 p-2.5 rounded-lg border border-slate-100/50">
@@ -170,7 +158,9 @@ export default function Roles() {
                 <div className="p-4 bg-slate-50/50 border-t border-slate-50 flex justify-end">
                   <button
                     onClick={() => handleOpenManageModal(role)}
-                    className="px-3.5 py-1.5 border border-slate-200 hover:border-blue-200 hover:bg-blue-50 text-slate-700 hover:text-blue-700 text-[11px] font-bold rounded-lg transition-all active:scale-95 cursor-pointer"
+                    disabled={role.name === "Admin"}
+                    className="px-3.5 py-1.5 border border-slate-200 hover:border-blue-200 hover:bg-blue-50 text-slate-700 hover:text-blue-700 text-[11px] font-bold rounded-lg transition-all active:scale-95 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                    title={role.name === "Admin" ? "Built-in Admin privileges are protected" : "Manage Permissions"}
                   >
                     Manage Permissions
                   </button>
@@ -189,7 +179,8 @@ export default function Roles() {
           setRoleName={setRoleName}
           roleDesc={roleDesc}
           setRoleDesc={setRoleDesc}
-          rolePerms={rolePerms}
+          allPermissions={allPermissions}
+          rolePermIds={rolePermIds}
           onTogglePermission={handleTogglePermission}
           onSuccess={() => {
             setIsCreateModalOpen(false)
@@ -206,7 +197,8 @@ export default function Roles() {
       {isManageModalOpen && selectedRole && (
         <ManagePermissionsModal
           role={selectedRole}
-          rolePerms={rolePerms}
+          allPermissions={allPermissions}
+          rolePermIds={rolePermIds}
           onTogglePermission={handleTogglePermission}
           onClose={() => {
             setIsManageModalOpen(false)
@@ -227,36 +219,14 @@ export default function Roles() {
   )
 }
 
-function DeleteRoleButton({ roleName }: { roleName: string }) {
-  const addNotification = useNotificationStore((s) => s.addNotification)
-
-  const handleDelete = async () => {
-    if (!confirm(`Are you sure you want to permanently delete the "${roleName}" role?`)) return
-    addNotification({
-      text: `Permanently deleted role "${roleName}" from the system directory.`,
-      read: false,
-      type: "warning",
-    })
-  }
-
-  return (
-    <button
-      onClick={handleDelete}
-      className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
-      title="Delete Role"
-    >
-      <Trash2 className="w-3.5 h-3.5" />
-    </button>
-  )
-}
-
 function CreateRoleModal({
   onClose,
   roleName,
   setRoleName,
   roleDesc,
   setRoleDesc,
-  rolePerms,
+  allPermissions,
+  rolePermIds,
   onTogglePermission,
   onSuccess,
 }: {
@@ -265,19 +235,27 @@ function CreateRoleModal({
   setRoleName: (v: string) => void
   roleDesc: string
   setRoleDesc: (v: string) => void
-  rolePerms: string[]
-  onTogglePermission: (perm: string) => void
+  allPermissions: PermissionDto[]
+  rolePermIds: string[]
+  onTogglePermission: (permId: string) => void
   onSuccess: () => void
 }) {
   const createRole = useCreateRole()
+  const assignPermissions = useAssignPermissions()
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!roleName.trim()) return
-    await createRole.mutateAsync({
+    const created = await createRole.mutateAsync({
       name: roleName.trim(),
       description: roleDesc.trim() || null,
     })
+    if (created?.id && rolePermIds.length > 0) {
+      await assignPermissions.mutateAsync({
+        roleId: created.id,
+        data: { permissionIds: rolePermIds },
+      })
+    }
     onSuccess()
   }
 
@@ -325,20 +303,20 @@ function CreateRoleModal({
               Assigned Permission Chips
             </label>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 p-3 bg-slate-50/70 border border-slate-200/50 rounded-xl max-h-48 overflow-y-auto">
-              {fallbackPermissions.map((perm) => {
-                const active = rolePerms.includes(perm)
+              {allPermissions.map((perm) => {
+                const active = rolePermIds.includes(perm.id)
                 return (
                   <button
                     type="button"
-                    key={perm}
-                    onClick={() => onTogglePermission(perm)}
+                    key={perm.id}
+                    onClick={() => onTogglePermission(perm.id)}
                     className={`px-2.5 py-1.5 text-[10px] font-bold font-mono rounded-lg border text-left flex items-center justify-between transition-all cursor-pointer ${
                       active
                         ? "bg-blue-600 text-white border-blue-600 shadow-sm"
                         : "bg-white text-slate-600 border-slate-200 hover:border-slate-300"
                     }`}
                   >
-                    <span className="truncate">{perm}</span>
+                    <span className="truncate">{perm.name}</span>
                     {active && <Check className="w-3 h-3 flex-shrink-0 ml-1" />}
                   </button>
                 )
@@ -356,10 +334,10 @@ function CreateRoleModal({
             </button>
             <button
               type="submit"
-              disabled={!roleName.trim() || createRole.isPending}
+              disabled={!roleName.trim() || createRole.isPending || assignPermissions.isPending}
               className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold shadow-md shadow-blue-100 transition-colors cursor-pointer disabled:opacity-50"
             >
-              {createRole.isPending ? (
+              {createRole.isPending || assignPermissions.isPending ? (
                 <span className="flex items-center gap-1">
                   <Loader2 className="w-3 h-3 animate-spin" /> Creating...
                 </span>
@@ -376,34 +354,50 @@ function CreateRoleModal({
 
 function ManagePermissionsModal({
   role,
-  rolePerms,
+  allPermissions,
+  rolePermIds,
   onTogglePermission,
   onClose,
   onSuccess,
 }: {
   role: RoleDto
-  rolePerms: string[]
-  onTogglePermission: (perm: string) => void
+  allPermissions: PermissionDto[]
+  rolePermIds: string[]
+  onTogglePermission: (permId: string) => void
   onClose: () => void
   onSuccess: () => void
 }) {
   const assignPermissions = useAssignPermissions()
+  const removePermission = useRemovePermission()
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault()
 
-    const currentPerms = new Set(role.permissions)
-    const newPermIds = rolePerms.filter((p) => !currentPerms.has(p))
+    const initialPermIds = new Set(
+      role.permissions
+        .map((permName) => allPermissions.find((p) => p.name === permName || p.id === permName)?.id)
+        .filter((id): id is string => Boolean(id))
+    )
+    const selectedSet = new Set(rolePermIds)
 
-    if (newPermIds.length > 0) {
+    const toAdd = rolePermIds.filter((id) => !initialPermIds.has(id))
+    const toRemove = Array.from(initialPermIds).filter((id) => !selectedSet.has(id))
+
+    if (toAdd.length > 0) {
       await assignPermissions.mutateAsync({
         roleId: role.id,
-        data: { permissionIds: newPermIds },
+        data: { permissionIds: toAdd },
       })
+    }
+
+    for (const permissionId of toRemove) {
+      await removePermission.mutateAsync({ roleId: role.id, permissionId })
     }
 
     onSuccess()
   }
+
+  const isSaving = assignPermissions.isPending || removePermission.isPending
 
   return (
     <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center z-50 p-4">
@@ -421,24 +415,24 @@ function ManagePermissionsModal({
           <p className="text-xs text-slate-400 leading-normal">
             Toggle permission chips directly. Users belonging to the{" "}
             <span className="font-semibold text-slate-800">"{role.name}"</span> role will
-            have these claims immediately assigned.
+            have their active sessions updated upon saving.
           </p>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 p-4 bg-slate-50/50 border border-slate-100 rounded-xl">
-            {fallbackPermissions.map((perm) => {
-              const active = rolePerms.includes(perm)
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 p-4 bg-slate-50/50 border border-slate-100 rounded-xl max-h-64 overflow-y-auto">
+            {allPermissions.map((perm) => {
+              const active = rolePermIds.includes(perm.id)
               return (
                 <button
                   type="button"
-                  key={perm}
-                  onClick={() => onTogglePermission(perm)}
+                  key={perm.id}
+                  onClick={() => onTogglePermission(perm.id)}
                   className={`px-3 py-2 text-[10px] font-bold font-mono rounded-lg border text-left flex items-center justify-between transition-all cursor-pointer ${
                     active
                       ? "bg-blue-50 text-blue-700 border-blue-200 shadow-sm"
                       : "bg-white text-slate-500 border-slate-200/60 hover:bg-slate-50"
                   }`}
                 >
-                  <span className="truncate">{perm}</span>
+                  <span className="truncate">{perm.name}</span>
                   <div
                     className={`w-4 h-4 rounded-full flex items-center justify-center border transition-colors ${
                       active
@@ -463,10 +457,10 @@ function ManagePermissionsModal({
             </button>
             <button
               type="submit"
-              disabled={assignPermissions.isPending}
+              disabled={isSaving}
               className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold shadow-md shadow-blue-100 transition-colors cursor-pointer disabled:opacity-50"
             >
-              {assignPermissions.isPending ? (
+              {isSaving ? (
                 <span className="flex items-center gap-1">
                   <Loader2 className="w-3 h-3 animate-spin" /> Saving...
                 </span>
