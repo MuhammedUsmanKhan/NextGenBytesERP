@@ -56,5 +56,7 @@ public sealed class BiometricDeviceConfiguration : IEntityTypeConfiguration<Biom
 
         builder.Property(x => x.UpdatedBy)
             .HasMaxLength(256);
+
+        builder.HasIndex(x => new { x.IsActive, x.Status });
     }
 }

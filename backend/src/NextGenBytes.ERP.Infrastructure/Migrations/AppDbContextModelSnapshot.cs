@@ -166,11 +166,15 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CreatedAt");
+
                     b.HasIndex("Entity");
 
                     b.HasIndex("EntityId");
 
                     b.HasIndex("UserId");
+
+                    b.HasIndex("Entity", "CreatedAt");
 
                     b.ToTable("AuditLogs", (string)null);
                 });
@@ -335,6 +339,66 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                             Id = new Guid("a1b2c3d4-e5f6-7890-0000-000000000014"),
                             Description = "Create and approve monthly overtime adjustments",
                             Name = "OvertimeAdjustment.Manage"
+                        },
+                        new
+                        {
+                            Id = new Guid("a1b2c3d4-e5f6-7890-0000-000000000015"),
+                            Description = "View employees, attendance, loans, and payroll runs",
+                            Name = "Payroll.View"
+                        },
+                        new
+                        {
+                            Id = new Guid("a1b2c3d4-e5f6-7890-0000-000000000016"),
+                            Description = "Create, edit, and calculate employees, shifts, loans, and draft payroll",
+                            Name = "Payroll.Manage"
+                        },
+                        new
+                        {
+                            Id = new Guid("a1b2c3d4-e5f6-7890-0000-000000000017"),
+                            Description = "Approve and lock payroll runs",
+                            Name = "Payroll.Approve"
+                        },
+                        new
+                        {
+                            Id = new Guid("a1b2c3d4-e5f6-7890-0000-000000000018"),
+                            Description = "Approve payroll runs with unresolved attendance or overtime overrides",
+                            Name = "Payroll.Override"
+                        },
+                        new
+                        {
+                            Id = new Guid("a1b2c3d4-e5f6-7890-0000-000000000019"),
+                            Description = "Manage biometric devices, sync logs, holidays, and attendance rules",
+                            Name = "Biometric.Manage"
+                        },
+                        new
+                        {
+                            Id = new Guid("a1b2c3d4-e5f6-7890-0000-000000000020"),
+                            Description = "View audit trail logs",
+                            Name = "AuditLogs.View"
+                        },
+                        new
+                        {
+                            Id = new Guid("a1b2c3d4-e5f6-7890-0000-000000000021"),
+                            Description = "View inventory balances and transactions",
+                            Name = "Inventory.View"
+                        },
+                        new
+                        {
+                            Id = new Guid("a1b2c3d4-e5f6-7890-0000-000000000022"),
+                            Description = "Create opening stock and manage inventory",
+                            Name = "Inventory.Manage"
+                        },
+                        new
+                        {
+                            Id = new Guid("a1b2c3d4-e5f6-7890-0000-000000000023"),
+                            Description = "View products",
+                            Name = "Products.View"
+                        },
+                        new
+                        {
+                            Id = new Guid("a1b2c3d4-e5f6-7890-0000-000000000024"),
+                            Description = "Create, edit, and delete products",
+                            Name = "Products.Manage"
                         });
                 });
 
@@ -375,6 +439,9 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
 
+                    b.Property<Guid>("TokenFamilyId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("TokenHash")
                         .IsRequired()
                         .HasMaxLength(256)
@@ -385,9 +452,18 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("TokenHash");
+                    b.HasIndex("ExpiresAtUtc");
+
+                    b.HasIndex("ReplacedByTokenId");
+
+                    b.HasIndex("TokenFamilyId");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
 
                     b.HasIndex("UserId");
+
+                    b.HasIndex("UserId", "RevokedAtUtc");
 
                     b.ToTable("RefreshTokens", (string)null);
                 });
@@ -524,6 +600,56 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                         },
                         new
                         {
+                            RoleId = new Guid("c1a2b3c4-d5e6-7890-abcd-ef1234567890"),
+                            PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000015")
+                        },
+                        new
+                        {
+                            RoleId = new Guid("c1a2b3c4-d5e6-7890-abcd-ef1234567890"),
+                            PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000016")
+                        },
+                        new
+                        {
+                            RoleId = new Guid("c1a2b3c4-d5e6-7890-abcd-ef1234567890"),
+                            PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000017")
+                        },
+                        new
+                        {
+                            RoleId = new Guid("c1a2b3c4-d5e6-7890-abcd-ef1234567890"),
+                            PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000018")
+                        },
+                        new
+                        {
+                            RoleId = new Guid("c1a2b3c4-d5e6-7890-abcd-ef1234567890"),
+                            PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000019")
+                        },
+                        new
+                        {
+                            RoleId = new Guid("c1a2b3c4-d5e6-7890-abcd-ef1234567890"),
+                            PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000020")
+                        },
+                        new
+                        {
+                            RoleId = new Guid("c1a2b3c4-d5e6-7890-abcd-ef1234567890"),
+                            PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000021")
+                        },
+                        new
+                        {
+                            RoleId = new Guid("c1a2b3c4-d5e6-7890-abcd-ef1234567890"),
+                            PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000022")
+                        },
+                        new
+                        {
+                            RoleId = new Guid("c1a2b3c4-d5e6-7890-abcd-ef1234567890"),
+                            PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000023")
+                        },
+                        new
+                        {
+                            RoleId = new Guid("c1a2b3c4-d5e6-7890-abcd-ef1234567890"),
+                            PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000024")
+                        },
+                        new
+                        {
                             RoleId = new Guid("d2b3c4d5-e6f7-8901-bcde-f12345678901"),
                             PermissionId = new Guid("a1b2c3d4-e5f6-7890-abcd-ef1234567890")
                         },
@@ -536,11 +662,6 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                         {
                             RoleId = new Guid("d2b3c4d5-e6f7-8901-bcde-f12345678901"),
                             PermissionId = new Guid("d4e5f6a7-b8c9-0123-de01-234567890123")
-                        },
-                        new
-                        {
-                            RoleId = new Guid("d2b3c4d5-e6f7-8901-bcde-f12345678901"),
-                            PermissionId = new Guid("e5f6a7b8-c9d0-1234-ef12-345678901234")
                         },
                         new
                         {
@@ -585,7 +706,27 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                         new
                         {
                             RoleId = new Guid("d2b3c4d5-e6f7-8901-bcde-f12345678901"),
-                            PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000009")
+                            PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000021")
+                        },
+                        new
+                        {
+                            RoleId = new Guid("d2b3c4d5-e6f7-8901-bcde-f12345678901"),
+                            PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000022")
+                        },
+                        new
+                        {
+                            RoleId = new Guid("d2b3c4d5-e6f7-8901-bcde-f12345678901"),
+                            PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000023")
+                        },
+                        new
+                        {
+                            RoleId = new Guid("d2b3c4d5-e6f7-8901-bcde-f12345678901"),
+                            PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000024")
+                        },
+                        new
+                        {
+                            RoleId = new Guid("d2b3c4d5-e6f7-8901-bcde-f12345678901"),
+                            PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000015")
                         },
                         new
                         {
@@ -595,22 +736,7 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                         new
                         {
                             RoleId = new Guid("d2b3c4d5-e6f7-8901-bcde-f12345678901"),
-                            PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000011")
-                        },
-                        new
-                        {
-                            RoleId = new Guid("d2b3c4d5-e6f7-8901-bcde-f12345678901"),
                             PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000012")
-                        },
-                        new
-                        {
-                            RoleId = new Guid("d2b3c4d5-e6f7-8901-bcde-f12345678901"),
-                            PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000013")
-                        },
-                        new
-                        {
-                            RoleId = new Guid("d2b3c4d5-e6f7-8901-bcde-f12345678901"),
-                            PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000014")
                         },
                         new
                         {
@@ -646,6 +772,21 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                         {
                             RoleId = new Guid("e3c4d5e6-f7a8-9012-cdef-123456789012"),
                             PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000012")
+                        },
+                        new
+                        {
+                            RoleId = new Guid("e3c4d5e6-f7a8-9012-cdef-123456789012"),
+                            PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000015")
+                        },
+                        new
+                        {
+                            RoleId = new Guid("e3c4d5e6-f7a8-9012-cdef-123456789012"),
+                            PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000021")
+                        },
+                        new
+                        {
+                            RoleId = new Guid("e3c4d5e6-f7a8-9012-cdef-123456789012"),
+                            PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000023")
                         });
                 });
 
@@ -1440,6 +1581,12 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                         .HasColumnType("decimal(18,4)")
                         .HasDefaultValue(0m);
 
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
                     b.Property<DateTime>("UpdatedAt")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("datetime2")
@@ -1507,13 +1654,13 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ProductId");
-
                     b.HasIndex("TransactionDate");
 
                     b.HasIndex("TransactionType");
 
                     b.HasIndex("WarehouseId");
+
+                    b.HasIndex("ProductId", "WarehouseId", "TransactionDate");
 
                     b.ToTable("InventoryTransactions", (string)null);
                 });
@@ -1729,6 +1876,10 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                     b.HasIndex("EmployeeId", "MonthYear")
                         .IsUnique();
 
+                    b.HasIndex("MonthYear", "IsManualOverride");
+
+                    b.HasIndex("MonthYear", "PendingOvertimeMinutes");
+
                     b.ToTable("AttendanceSummaries", (string)null);
                 });
 
@@ -1866,6 +2017,8 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("IsActive", "Status");
+
                     b.ToTable("BiometricDevices", (string)null);
                 });
 
@@ -1998,6 +2151,8 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("Date");
+
+                    b.HasIndex("IsRecurringYearly", "Date");
 
                     b.ToTable("CompanyCalendarHolidays", (string)null);
                 });
@@ -2157,6 +2312,8 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
 
                     b.HasIndex("AppliedOvertimePolicyId");
 
+                    b.HasIndex("Date", "Source");
+
                     b.HasIndex("EmployeeId", "Date")
                         .IsUnique();
 
@@ -2252,9 +2409,12 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                     b.HasIndex("Code")
                         .IsUnique();
 
-                    b.HasIndex("DepartmentId");
-
                     b.HasIndex("ShiftDefinitionId");
+
+                    b.HasIndex("DepartmentId", "Status");
+
+                    b.HasIndex("Status", "Category")
+                        .HasFilter("[IsDeleted] = 0");
 
                     b.ToTable("Employees", (string)null);
                 });
@@ -2450,6 +2610,12 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
                     b.Property<int>("Status")
                         .HasColumnType("int");
 
@@ -2556,6 +2722,8 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                     b.HasIndex("Status");
 
                     b.HasIndex("EmployeeId", "MonthYear");
+
+                    b.HasIndex("MonthYear", "Status");
 
                     b.ToTable("MonthlyOvertimeAdjustments", (string)null);
                 });
@@ -2772,6 +2940,8 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
 
                     b.HasIndex("EmployeeId", "WorkDate");
 
+                    b.HasIndex("WorkDate", "Status");
+
                     b.ToTable("OvertimeRequests", (string)null);
                 });
 
@@ -2810,6 +2980,12 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                     b.Property<string>("Notes")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
 
                     b.Property<DateTime>("RunDate")
                         .HasColumnType("datetime2");
@@ -3114,11 +3290,15 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("EmployeeId");
-
                     b.HasIndex("ImportBatchId");
 
-                    b.HasIndex("BiometricDeviceId", "PunchTimestamp");
+                    b.HasIndex("PunchTimestamp")
+                        .HasFilter("[EmployeeId] IS NULL");
+
+                    b.HasIndex("BiometricDeviceId", "PunchTimestamp")
+                        .IsUnique();
+
+                    b.HasIndex("EmployeeId", "PunchTimestamp");
 
                     b.ToTable("RawPunchLogs", (string)null);
                 });
@@ -3298,6 +3478,8 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                         .HasColumnType("nvarchar(256)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("Date", "EmployeeId");
 
                     b.HasIndex("EmployeeId", "Date")
                         .IsUnique();
@@ -3489,14 +3671,16 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CustomerId");
-
                     b.HasIndex("DepartmentId");
 
                     b.HasIndex("SalesOrderNumber")
                         .IsUnique();
 
                     b.HasIndex("WarehouseId");
+
+                    b.HasIndex("CustomerId", "OrderDate");
+
+                    b.HasIndex("OrderDate", "Status");
 
                     b.ToTable("salesorder", (string)null);
                 });
@@ -3596,7 +3780,7 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                         {
                             Id = new Guid("d2b3c4d5-e6f7-8901-bcde-f12345678901"),
                             ConcurrencyStamp = "0002ffa9-791c-4d5a-874c-450a380349e4",
-                            Description = "Can view and edit records",
+                            Description = "Can view and edit standard operational records",
                             Name = "Editor",
                             NormalizedName = "EDITOR"
                         },
@@ -3727,11 +3911,26 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("NextGenBytes.ERP.Domain.Authentication.RefreshToken", b =>
+                {
+                    b.HasOne("NextGenBytes.ERP.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("NextGenBytes.ERP.Domain.Authentication.RolePermission", b =>
                 {
                     b.HasOne("NextGenBytes.ERP.Domain.Authentication.Permission", "Permission")
                         .WithMany("RolePermissions")
                         .HasForeignKey("PermissionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("NextGenBytes.ERP.Infrastructure.Identity.ApplicationRole", null)
+                        .WithMany()
+                        .HasForeignKey("RoleId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 

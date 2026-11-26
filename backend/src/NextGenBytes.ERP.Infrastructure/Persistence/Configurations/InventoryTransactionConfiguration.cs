@@ -54,6 +54,7 @@ public sealed class InventoryTransactionConfiguration : IEntityTypeConfiguration
 
         builder.HasIndex(x => x.TransactionDate);
         builder.HasIndex(x => x.TransactionType);
+        builder.HasIndex(x => new { x.ProductId, x.WarehouseId, x.TransactionDate });
 
         builder.HasQueryFilter(x => x.Product != null && !x.Product.IsDeleted);
     }

@@ -58,6 +58,11 @@ public sealed class EmployeeConfiguration : IEntityTypeConfiguration<Employee>
             .IsUnique()
             .HasFilter("[BiometricDeviceId] IS NOT NULL AND [IsDeleted] = 0");
 
+        builder.HasIndex(x => new { x.Status, x.Category })
+            .HasFilter("[IsDeleted] = 0");
+
+        builder.HasIndex(x => new { x.DepartmentId, x.Status });
+
         builder.HasOne(x => x.Department)
             .WithMany()
             .HasForeignKey(x => x.DepartmentId)

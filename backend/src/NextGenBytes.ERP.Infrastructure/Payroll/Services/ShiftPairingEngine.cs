@@ -38,10 +38,16 @@ public sealed class ShiftPairingEngine : IShiftPairingEngine
         var result = new List<DailyAttendance>();
         var empDict = employees.ToDictionary(e => e.Id);
 
-        // Index roster assignments by (EmployeeId, Date)
+        // Index roster assignments by (EmployeeId, Date) and active department/default shifts once
         var rosterLookup = (rosterAssignments ?? [])
             .GroupBy(r => (r.EmployeeId, r.Date))
             .ToDictionary(g => g.Key, g => g.First());
+
+        var activeDeptShifts = shifts
+            .Where(s => s.IsActive && s.DepartmentId.HasValue)
+            .GroupBy(s => s.DepartmentId!.Value)
+            .ToDictionary(g => g.Key, g => g.First());
+        var defaultActiveShift = shifts.FirstOrDefault(s => s.IsActive);
 
         // Group punches by EmployeeId (skip unmapped)
         var punchesByEmp = punches
@@ -87,6 +93,10 @@ public sealed class ShiftPairingEngine : IShiftPairingEngine
                 continue;
 
             // Stage 2: Bind punches to Shift Dates (Logical Work Date Model)
+            var eveningDates = validPunches
+                .Where(p => TimeOnly.FromDateTime(p.PunchTimestamp) >= effectiveRules.EveningCutoffTime)
+                .Select(p => DateOnly.FromDateTime(p.PunchTimestamp))
+                .ToHashSet();
             var punchesByShiftDate = new Dictionary<DateOnly, List<RawPunchLog>>();
 
             foreach (var punch in validPunches)
@@ -99,7 +109,7 @@ public sealed class ShiftPairingEngine : IShiftPairingEngine
                 // Dynamic Shift Window Resolution:
                 // Check if punch falls in the morning checkout window of yesterday's shift
                 var prevDate = punchDate.AddDays(-1);
-                var prevShift = ResolveShift(emp, prevDate, rosterLookup, shifts, effectiveRules);
+                var prevShift = ResolveShiftFast(emp, prevDate, rosterLookup, activeDeptShifts, defaultActiveShift, effectiveRules);
 
                 if (punchesByShiftDate.TryGetValue(prevDate, out var prevAssignedPunches) && prevAssignedPunches.Count > 0)
                 {
@@ -132,9 +142,7 @@ public sealed class ShiftPairingEngine : IShiftPairingEngine
                         {
                             // Day-scheduled worker with a single punch on prevDate:
                             // Check if today also has an evening punch (normal consecutive day shifts)
-                            bool todayHasEveningPunch = validPunches.Any(p =>
-                                DateOnly.FromDateTime(p.PunchTimestamp) == punchDate &&
-                                TimeOnly.FromDateTime(p.PunchTimestamp) >= effectiveRules.EveningCutoffTime);
+                            bool todayHasEveningPunch = eveningDates.Contains(punchDate);
 
                             // Unscheduled night shift only if:
                             // 1. The previous punch was in night window (>= 20:00)
@@ -185,7 +193,7 @@ public sealed class ShiftPairingEngine : IShiftPairingEngine
             // Stage 3: Process each shift date
             foreach (var (shiftDate, dayPunches) in punchesByShiftDate)
             {
-                var resolvedShift = ResolveShift(emp, shiftDate, rosterLookup, shifts, effectiveRules);
+                var resolvedShift = ResolveShiftFast(emp, shiftDate, rosterLookup, activeDeptShifts, defaultActiveShift, effectiveRules);
 
                 // Detect if prior shift date was an overnight double-duty session
                 int effectiveShiftDuration = resolvedShift.ShiftDurationMinutes;
@@ -387,7 +395,11 @@ public sealed class ShiftPairingEngine : IShiftPairingEngine
                             {
                                 daily.HasException = true;
                                 daily.ExceptionType = "UNSCHEDULED_NIGHT_SHIFT";
-                                daily.ResolutionNotes = "Continuous double-duty / overnight shift worked without prior duty roster assignment. Pending supervisor approval.";
+                                var dayIn = dayPunches[0].PunchTimestamp.ToString("HH:mm");
+                                var dayOut = dayPunches.Count >= 2 ? dayPunches[1].PunchTimestamp.ToString("HH:mm") : "--:--";
+                                var nightIn = dayPunches.Count >= 3 ? dayPunches[2].PunchTimestamp.ToString("HH:mm") : "--:--";
+                                var nightOut = dayPunches.Count >= 4 ? dayPunches[3].PunchTimestamp.ToString("HH:mm") : lastTime.ToString("HH:mm");
+                                daily.ResolutionNotes = $"Day: {dayIn} - {dayOut} | Night: {nightIn} - {nightOut}. Continuous double-duty / overnight shift worked without prior duty roster assignment. Pending supervisor approval.";
                                 daily.ShiftPayMultiplier = null;
                                 daily.PendingPayMultiplier = 1.5m;
                                 daily.IsOvertimeApproved = false;
@@ -437,6 +449,15 @@ public sealed class ShiftPairingEngine : IShiftPairingEngine
                     }
                 }
 
+                if (dayPunches.Count >= 4 && string.IsNullOrEmpty(daily.ResolutionNotes))
+                {
+                    var dIn = dayPunches[0].PunchTimestamp.ToString("HH:mm");
+                    var dOut = dayPunches[1].PunchTimestamp.ToString("HH:mm");
+                    var nIn = dayPunches[2].PunchTimestamp.ToString("HH:mm");
+                    var nOut = dayPunches[3].PunchTimestamp.ToString("HH:mm");
+                    daily.ResolutionNotes = $"Day: {dIn} - {dOut} | Night: {nIn} - {nOut}";
+                }
+
                 result.Add(daily);
             }
 
@@ -478,6 +499,64 @@ public sealed class ShiftPairingEngine : IShiftPairingEngine
         }
 
         return result;
+    }
+
+    private static ResolvedShift ResolveShiftFast(
+        Employee emp,
+        DateOnly date,
+        Dictionary<(Guid, DateOnly), ShiftRosterAssignment> rosterLookup,
+        Dictionary<Guid, ShiftDefinition> activeDeptShifts,
+        ShiftDefinition? defaultActiveShift,
+        AttendanceRulesDto rules)
+    {
+        if (rosterLookup.TryGetValue((emp.Id, date), out var roster))
+        {
+            return new ResolvedShift(
+                roster.ShiftName,
+                roster.ShiftStart,
+                roster.ShiftEnd,
+                roster.ShiftDurationMinutes,
+                roster.GraceLateMinutes ?? rules.GraceLateMinutes,
+                roster.GraceMode ?? rules.GraceMode,
+                roster.IsOvernightShift,
+                roster.PayMultiplier,
+                roster.ExcuseOverlappingDayShift,
+                IsRoster: true,
+                RosterAssignment: roster,
+                EarlyArrivalMarginMinutes: roster.EarlyArrivalMarginMinutes ?? rules.DefaultEarlyArrivalMarginMinutes,
+                LateArrivalMarginMinutes: roster.LateArrivalMarginMinutes ?? rules.DefaultLateArrivalMarginMinutes,
+                EarlyDepartureMarginMinutes: roster.EarlyDepartureMarginMinutes ?? rules.DefaultEarlyDepartureMarginMinutes,
+                MaxOvertimeMarginMinutes: roster.MaxOvertimeMarginMinutes ?? rules.DefaultMaxOvertimeMarginMinutes);
+        }
+
+        ShiftDefinition? deptShift = null;
+        if (emp.ShiftDefinition == null && emp.DepartmentId.HasValue)
+        {
+            activeDeptShifts.TryGetValue(emp.DepartmentId.Value, out deptShift);
+        }
+
+        var baseShift = emp.ShiftDefinition ?? deptShift ?? defaultActiveShift;
+        if (baseShift == null)
+        {
+            return ResolveShift(emp, date, rosterLookup, [], rules);
+        }
+
+        return new ResolvedShift(
+            baseShift.Name,
+            baseShift.ShiftStart,
+            baseShift.ShiftEnd,
+            baseShift.ShiftDurationMinutes,
+            baseShift.GraceLateMinutes ?? rules.GraceLateMinutes,
+            baseShift.GraceMode ?? rules.GraceMode,
+            baseShift.IsOvernightShift,
+            PayMultiplier: 1.0m,
+            ExcuseOverlappingDayShift: false,
+            IsRoster: false,
+            RosterAssignment: null,
+            EarlyArrivalMarginMinutes: baseShift.EarlyArrivalMarginMinutes > 0 ? baseShift.EarlyArrivalMarginMinutes : rules.DefaultEarlyArrivalMarginMinutes,
+            LateArrivalMarginMinutes: baseShift.LateArrivalMarginMinutes > 0 ? baseShift.LateArrivalMarginMinutes : rules.DefaultLateArrivalMarginMinutes,
+            EarlyDepartureMarginMinutes: baseShift.EarlyDepartureMarginMinutes > 0 ? baseShift.EarlyDepartureMarginMinutes : rules.DefaultEarlyDepartureMarginMinutes,
+            MaxOvertimeMarginMinutes: baseShift.MaxOvertimeMarginMinutes > 0 ? baseShift.MaxOvertimeMarginMinutes : rules.DefaultMaxOvertimeMarginMinutes);
     }
 
     public static ResolvedShift ResolveShift(

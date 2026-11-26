@@ -79,6 +79,8 @@ public sealed class SalesOrderConfiguration : IEntityTypeConfiguration<SalesOrde
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasIndex(x => x.SalesOrderNumber).IsUnique();
+        builder.HasIndex(x => new { x.OrderDate, x.Status });
+        builder.HasIndex(x => new { x.CustomerId, x.OrderDate });
 
         builder.HasQueryFilter(x => !x.IsDeleted);
     }

@@ -97,5 +97,7 @@ public sealed class AttendanceSummaryConfiguration : IEntityTypeConfiguration<At
             .OnDelete(DeleteBehavior.Cascade);
 
         builder.HasIndex(x => new { x.EmployeeId, x.MonthYear }).IsUnique();
+        builder.HasIndex(x => new { x.MonthYear, x.IsManualOverride });
+        builder.HasIndex(x => new { x.MonthYear, x.PendingOvertimeMinutes });
     }
 }

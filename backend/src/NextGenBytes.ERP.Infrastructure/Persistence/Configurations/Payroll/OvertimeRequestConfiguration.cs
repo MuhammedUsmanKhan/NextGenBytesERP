@@ -50,6 +50,7 @@ public sealed class OvertimeRequestConfiguration : IEntityTypeConfiguration<Over
         builder.HasQueryFilter(x => !x.Employee.IsDeleted);
 
         builder.HasIndex(x => new { x.EmployeeId, x.WorkDate });
+        builder.HasIndex(x => new { x.WorkDate, x.Status });
         builder.HasIndex(x => x.Status);
     }
 }

@@ -66,6 +66,7 @@ public sealed class DailyAttendanceConfiguration : IEntityTypeConfiguration<Dail
 
         builder.HasIndex(x => new { x.EmployeeId, x.Date }).IsUnique();
         builder.HasIndex(x => new { x.Date, x.HasException, x.IsResolved });
+        builder.HasIndex(x => new { x.Date, x.Source });
 
         builder.HasOne(x => x.Employee)
             .WithMany(e => e.DailyAttendances)

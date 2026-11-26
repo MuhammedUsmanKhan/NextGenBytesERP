@@ -73,5 +73,6 @@ public sealed class ShiftRosterAssignmentConfiguration : IEntityTypeConfiguratio
 
         builder.HasIndex(x => new { x.EmployeeId, x.Date })
             .IsUnique();
+        builder.HasIndex(x => new { x.Date, x.EmployeeId });
     }
 }

@@ -60,6 +60,7 @@ public sealed class MonthlyOvertimeAdjustmentConfiguration : IEntityTypeConfigur
         builder.HasQueryFilter(x => !x.Employee.IsDeleted);
 
         builder.HasIndex(x => new { x.EmployeeId, x.MonthYear });
+        builder.HasIndex(x => new { x.MonthYear, x.Status });
         builder.HasIndex(x => x.Status);
     }
 }

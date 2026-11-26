@@ -30,6 +30,7 @@ public sealed class CompanyCalendarHolidayConfiguration : IEntityTypeConfigurati
             .HasMaxLength(256);
 
         builder.HasIndex(x => x.Date);
+        builder.HasIndex(x => new { x.IsRecurringYearly, x.Date });
     }
 }
 
