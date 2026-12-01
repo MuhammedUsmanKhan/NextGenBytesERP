@@ -149,7 +149,7 @@ export function EmployeeAttendanceCalendarDrawer({
   }
 
   const handleDayTileClick = (cell: CalendarCell) => {
-    if (cell.daily?.hasException && onResolveException) {
+    if (cell.daily && onResolveException && !cell.daily.isAbsent) {
       const exceptionDto: AttendanceExceptionDto = {
         dailyAttendanceId: cell.daily.id,
         employeeId: employee.employeeId,
@@ -164,7 +164,17 @@ export function EmployeeAttendanceCalendarDrawer({
         totalPunches: cell.daily.totalPunches,
         exceptionType: cell.daily.exceptionType,
         isSinglePunchMissing: cell.daily.isSinglePunchMissing,
+        isNightShift: cell.daily.isNightShift,
         isResolved: cell.daily.isResolved,
+        resolutionNotes: cell.daily.resolutionNotes,
+        lateMinutes: cell.daily.lateMinutes,
+        earlyLeaveMinutes: cell.daily.earlyLeaveMinutes,
+        workedMinutes: cell.daily.workedMinutes,
+        paidBreakMinutes: cell.daily.paidBreakMinutes,
+        unauthorizedAbsenceMinutes: cell.daily.unauthorizedAbsenceMinutes,
+        authorizedPaidAbsenceMinutes: cell.daily.authorizedPaidAbsenceMinutes,
+        payableMinutes: cell.daily.payableMinutes,
+        hasManualTimelineOverride: cell.daily.hasManualTimelineOverride,
       }
       onResolveException(exceptionDto)
       return
@@ -558,6 +568,12 @@ export function EmployeeAttendanceCalendarDrawer({
                                 <div className="text-[9px] font-semibold text-amber-700 flex items-center justify-between">
                                   <span>Late:</span>
                                   <span>{daily.lateMinutes}m</span>
+                                </div>
+                              )}
+                              {(daily.unauthorizedAbsenceMinutes ?? 0) > 0 && (
+                                <div className="text-[9px] font-semibold text-rose-700 flex items-center justify-between">
+                                  <span>Unauth:</span>
+                                  <span>-{daily.unauthorizedAbsenceMinutes}m</span>
                                 </div>
                               )}
                               {hasException && (

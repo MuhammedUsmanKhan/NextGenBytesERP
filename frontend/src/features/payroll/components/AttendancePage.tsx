@@ -85,6 +85,9 @@ interface EditableRow {
   totalPayableDays?: number
   totalCalendarDays?: number
   lateMinutes: number
+  unauthorizedAbsenceMinutes: number
+  authorizedPaidAbsenceMinutes?: number
+  totalPayableMinutes?: number
   nightShiftsCount: number
   overtimeMinutes: number
   overtimeHours?: number
@@ -247,6 +250,9 @@ export default function AttendancePage() {
         totalPayableDays: item.totalPayableDays ?? 0,
         totalCalendarDays: item.totalCalendarDays ?? 0,
         lateMinutes: item.lateMinutes,
+        unauthorizedAbsenceMinutes: item.unauthorizedAbsenceMinutes ?? 0,
+        authorizedPaidAbsenceMinutes: item.authorizedPaidAbsenceMinutes ?? 0,
+        totalPayableMinutes: item.totalPayableMinutes ?? 0,
         nightShiftsCount: item.nightShiftsCount,
         overtimeMinutes: item.overtimeMinutes,
         overtimeHours: item.overtimeHours,
@@ -326,6 +332,7 @@ export default function AttendancePage() {
       daysPresent: Number(r.daysPresent) || 0,
       absentDays: Number(r.absentDays) || 0,
       lateMinutes: Number(r.lateMinutes) || 0,
+      unauthorizedAbsenceMinutes: Number(r.unauthorizedAbsenceMinutes) || 0,
       overtimeMinutes: Number(r.overtimeMinutes) || 0,
       overtimeHours: Math.round(((Number(r.overtimeMinutes) || 0) / 60) * 100) / 100,
       nightShiftsCount: Number(r.nightShiftsCount) || 0,
@@ -434,7 +441,17 @@ export default function AttendancePage() {
     return {
       all: exceptions.length,
       singlePunch: exceptions.filter(
-        (e) => e.isSinglePunchMissing || e.exceptionType === "SINGLE_PUNCH_MISSING"
+        (e) =>
+          e.exceptionType === "MISSING_CHECKIN" ||
+          e.exceptionType === "MISSING_CHECKOUT" ||
+          e.exceptionType === "SINGLE_PUNCH_MISSING" ||
+          (e.isSinglePunchMissing && (e.totalPunches ?? 1) <= 1)
+      ).length,
+      midShift: exceptions.filter(
+        (e) => e.exceptionType === "MID_SHIFT_EXIT_REVIEW" || e.exceptionType === "EARLY_LEAVE_REVIEW"
+      ).length,
+      ambiguous: exceptions.filter(
+        (e) => e.exceptionType === "AMBIGUOUS_PUNCH_SEQUENCE" || e.exceptionType === "ODD_PUNCH_SEQUENCE"
       ).length,
       night: exceptions.filter((e) => e.exceptionType === "UNSCHEDULED_NIGHT_SHIFT").length,
       overtime: exceptions.filter((e) => e.exceptionType === "EXTRA_HOURS_OVERTIME").length,
@@ -444,8 +461,16 @@ export default function AttendancePage() {
   const filteredExceptions = useMemo(() => {
     return exceptions.filter((ex) => {
       if (selectedEmployeeId && ex.employeeId !== selectedEmployeeId) return false
-      const isSingle = ex.isSinglePunchMissing || ex.exceptionType === "SINGLE_PUNCH_MISSING"
+      const isSingle =
+        ex.exceptionType === "MISSING_CHECKIN" ||
+        ex.exceptionType === "MISSING_CHECKOUT" ||
+        ex.exceptionType === "SINGLE_PUNCH_MISSING" ||
+        (ex.isSinglePunchMissing && (ex.totalPunches ?? 1) <= 1)
+      const isMidShift = ex.exceptionType === "MID_SHIFT_EXIT_REVIEW" || ex.exceptionType === "EARLY_LEAVE_REVIEW"
+      const isAmbiguous = ex.exceptionType === "AMBIGUOUS_PUNCH_SEQUENCE" || ex.exceptionType === "ODD_PUNCH_SEQUENCE"
       if (exceptionFilterType === "SINGLE_PUNCH" && !isSingle) return false
+      if (exceptionFilterType === "MID_SHIFT" && !isMidShift) return false
+      if (exceptionFilterType === "AMBIGUOUS" && !isAmbiguous) return false
       if (exceptionFilterType === "NIGHT" && ex.exceptionType !== "UNSCHEDULED_NIGHT_SHIFT") return false
       if (exceptionFilterType === "OVERTIME" && ex.exceptionType !== "EXTRA_HOURS_OVERTIME") return false
 
@@ -990,6 +1015,8 @@ export default function AttendancePage() {
                     <th className="py-3.5 px-4 w-28">Pending Review</th>
                     <th className="py-3.5 px-4 w-24">Absent</th>
                     <th className="py-3.5 px-4 w-24">Late (Mins)</th>
+                    <th className="py-3.5 px-4 w-24">Unauth Abs</th>
+                    <th className="py-3.5 px-4 w-24">Payable</th>
                     <th className="py-3.5 px-4 w-32">Nights (Count)</th>
                     <th className="py-3.5 px-4 w-32">Overtime (Mins)</th>
                     <th className="py-3.5 px-4 text-center">Status</th>
@@ -999,7 +1026,7 @@ export default function AttendancePage() {
                 <tbody className="divide-y divide-slate-100">
                   {isLoading ? (
                     <tr>
-                      <td colSpan={13} className="py-12 text-center text-slate-400">
+                      <td colSpan={15} className="py-12 text-center text-slate-400">
                         <div className="inline-flex items-center gap-2">
                           <div className="w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
                           <span>Loading attendance roster for {monthYear}...</span>
@@ -1008,7 +1035,7 @@ export default function AttendancePage() {
                     </tr>
                   ) : rowList.length === 0 ? (
                     <tr>
-                      <td colSpan={13} className="py-12 text-center text-slate-400">
+                      <td colSpan={15} className="py-12 text-center text-slate-400">
                         No active employees found matching the filters.
                       </td>
                     </tr>
@@ -1204,6 +1231,49 @@ export default function AttendancePage() {
                                 <span className="absolute -top-1 -right-1 h-2 w-2 rounded-full bg-purple-600 ring-2 ring-white" title="Manual override active" />
                               )}
                             </div>
+                          </td>
+
+                          <td className="py-2.5 px-4">
+                            <div className="relative inline-block">
+                              <input
+                                type="number"
+                                min="0"
+                                step="1"
+                                disabled={isPayrollLocked}
+                                value={r.unauthorizedAbsenceMinutes ?? 0}
+                                onChange={(e) =>
+                                  handleCellChange(
+                                    r.employeeId,
+                                    "unauthorizedAbsenceMinutes",
+                                    Number(e.target.value)
+                                  )
+                                }
+                                className={`w-20 text-xs font-semibold rounded-lg border px-2 py-1.5 font-mono text-center focus:outline-hidden focus:ring-2 focus:ring-blue-500 disabled:bg-slate-100 disabled:opacity-60 ${
+                                  r.overriddenFields?.includes("UnauthorizedAbsenceMinutes")
+                                    ? "border-purple-400 bg-purple-50/60 font-bold text-slate-900"
+                                    : (r.unauthorizedAbsenceMinutes ?? 0) > 0
+                                    ? "border-rose-300 bg-rose-50/60 text-rose-700 font-bold"
+                                    : "border-slate-300 text-slate-900"
+                                }`}
+                                title={
+                                  r.overriddenFields?.includes("UnauthorizedAbsenceMinutes")
+                                    ? `Manually overridden (Reason: "${r.overrideReason || 'N/A'}")`
+                                    : "Unauthorized mid-shift / early-leave unpaid minutes"
+                                }
+                              />
+                              {r.overriddenFields?.includes("UnauthorizedAbsenceMinutes") && (
+                                <span className="absolute -top-1 -right-1 h-2 w-2 rounded-full bg-purple-600 ring-2 ring-white" title="Manual override active" />
+                              )}
+                            </div>
+                          </td>
+
+                          <td className="py-2.5 px-4">
+                            <span
+                              className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-mono font-semibold bg-sky-50 text-sky-800 border border-sky-200"
+                              title={`Total Payable Minutes: ${r.totalPayableMinutes ?? 0}m | Authorized Paid Abs: ${r.authorizedPaidAbsenceMinutes ?? 0}m`}
+                            >
+                              {Math.round(((r.totalPayableMinutes ?? 0) / 60) * 10) / 10}h
+                            </span>
                           </td>
 
                           <td className="py-2.5 px-4">
@@ -1471,15 +1541,18 @@ export default function AttendancePage() {
                     <th className="py-3 px-4">Last Out</th>
                     <th className="py-3 px-4 text-center">Punches</th>
                     <th className="py-3 px-4 text-right">Late</th>
+                    <th className="py-3 px-4 text-right">Paid Brk / Payable</th>
+                    <th className="py-3 px-4 text-right">Unauth Abs</th>
                     <th className="py-3 px-4 text-right">Overtime</th>
                     <th className="py-3 px-4 text-center">Flags</th>
                     <th className="py-3 px-4 text-center">Status</th>
+                    <th className="py-3 px-4 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {isLoadingDaily ? (
                     <tr>
-                      <td colSpan={10} className="py-12 text-center text-slate-400">
+                      <td colSpan={13} className="py-12 text-center text-slate-400">
                         <div className="inline-flex items-center gap-2">
                           <div className="w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
                           <span>Loading paired punch records...</span>
@@ -1488,7 +1561,7 @@ export default function AttendancePage() {
                     </tr>
                   ) : !dailyData?.items || dailyData.items.length === 0 ? (
                     <tr>
-                      <td colSpan={10} className="py-12 text-center text-slate-400">
+                      <td colSpan={13} className="py-12 text-center text-slate-400">
                         <p className="font-medium text-slate-600">No daily records found</p>
                         <p className="text-xs text-slate-400 mt-1">
                           No shifts match the date range and filters. Try clicking "August 2026" or "All Dates".
@@ -1549,6 +1622,27 @@ export default function AttendancePage() {
                           )}
                         </td>
                         <td className="py-2.5 px-4 text-right font-mono">
+                          <div className="text-slate-800 font-semibold">
+                            {row.payableMinutes ?? (row.workedMinutes + (row.paidBreakMinutes ?? 0))}m
+                          </div>
+                          {(row.paidBreakMinutes ?? 0) > 0 && (
+                            <span className="text-[10px] text-emerald-700 font-medium">
+                              +{row.paidBreakMinutes}m brk
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-4 text-right font-mono">
+                          {(row.unauthorizedAbsenceMinutes ?? 0) > 0 ? (
+                            <span className="text-rose-600 font-bold">-{row.unauthorizedAbsenceMinutes}m</span>
+                          ) : (row.authorizedPaidAbsenceMinutes ?? 0) > 0 ? (
+                            <span className="text-emerald-700 text-[10px] font-semibold">
+                              +{row.authorizedPaidAbsenceMinutes}m auth
+                            </span>
+                          ) : (
+                            <span className="text-slate-400">0</span>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-4 text-right font-mono">
                           {row.overtimeMinutes > 0 ? (
                             <span className="text-emerald-600 font-bold">+{row.overtimeMinutes}m</span>
                           ) : (
@@ -1556,10 +1650,15 @@ export default function AttendancePage() {
                           )}
                         </td>
                         <td className="py-2.5 px-4 text-center">
-                          <div className="flex items-center justify-center gap-1">
+                          <div className="flex items-center justify-center gap-1 flex-wrap">
                             {row.isNightShift && (
                               <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
                                 Night
+                              </span>
+                            )}
+                            {row.hasManualTimelineOverride && (
+                              <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-purple-50 text-purple-700 border border-purple-200">
+                                Edited
                               </span>
                             )}
                             {row.isWeekend && (
@@ -1583,11 +1682,48 @@ export default function AttendancePage() {
                                   : "bg-amber-100 text-amber-800 border border-amber-300"
                               }`}
                             >
-                              {row.isResolved ? "Resolved" : "Exception"}
+                              {row.isResolved ? "Resolved" : row.exceptionType || "Exception"}
                             </span>
                           ) : (
                             <Check className="w-4 h-4 text-emerald-500 mx-auto" />
                           )}
+                        </td>
+                        <td className="py-2.5 px-4 text-right">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSelectedException({
+                                dailyAttendanceId: row.id,
+                                employeeId: row.employeeId,
+                                employeeCode: row.employeeCode,
+                                employeeName: row.employeeName,
+                                departmentName: row.departmentName,
+                                date: row.date,
+                                firstPunchIn: row.firstPunchIn,
+                                lastPunchOut: row.lastPunchOut,
+                                recordedPunchIn: row.firstPunchIn,
+                                recordedPunchOut: row.lastPunchOut,
+                                totalPunches: row.totalPunches,
+                                exceptionType: row.exceptionType,
+                                isSinglePunchMissing: row.isSinglePunchMissing,
+                                isNightShift: row.isNightShift,
+                                isResolved: row.isResolved,
+                                resolutionNotes: row.resolutionNotes,
+                                lateMinutes: row.lateMinutes,
+                                earlyLeaveMinutes: row.earlyLeaveMinutes,
+                                workedMinutes: row.workedMinutes,
+                                paidBreakMinutes: row.paidBreakMinutes,
+                                unauthorizedAbsenceMinutes: row.unauthorizedAbsenceMinutes,
+                                authorizedPaidAbsenceMinutes: row.authorizedPaidAbsenceMinutes,
+                                payableMinutes: row.payableMinutes,
+                                hasManualTimelineOverride: row.hasManualTimelineOverride,
+                              })
+                            }
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 border border-slate-200 hover:border-blue-200 font-semibold text-[11px] transition-colors cursor-pointer"
+                          >
+                            <Clock className="w-3 h-3" />
+                            <span>Timeline</span>
+                          </button>
                         </td>
                       </tr>
                     ))
@@ -1715,6 +1851,34 @@ export default function AttendancePage() {
               <button
                 type="button"
                 onClick={() => {
+                  setExceptionFilterType("MID_SHIFT")
+                  setExceptionPage(1)
+                }}
+                className={`px-3 py-1.5 rounded-lg font-semibold transition-all cursor-pointer ${
+                  exceptionFilterType === "MID_SHIFT"
+                    ? "bg-rose-600 text-white shadow-xs"
+                    : "bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200"
+                }`}
+              >
+                Mid-Shift / Early Leave ({exceptionCounts.midShift})
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setExceptionFilterType("AMBIGUOUS")
+                  setExceptionPage(1)
+                }}
+                className={`px-3 py-1.5 rounded-lg font-semibold transition-all cursor-pointer ${
+                  exceptionFilterType === "AMBIGUOUS"
+                    ? "bg-purple-600 text-white shadow-xs"
+                    : "bg-purple-50 text-purple-700 hover:bg-purple-100 border border-purple-200"
+                }`}
+              >
+                Ambiguous / Odd ({exceptionCounts.ambiguous})
+              </button>
+              <button
+                type="button"
+                onClick={() => {
                   setExceptionFilterType("NIGHT")
                   setExceptionPage(1)
                 }}
@@ -1806,28 +1970,50 @@ export default function AttendancePage() {
                         <td className="py-3 px-4">
                           <span
                             className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                              ex.isSinglePunchMissing ||
-                              ex.exceptionType === "SINGLE_PUNCH_MISSING"
+                              ex.exceptionType === "MID_SHIFT_EXIT_REVIEW" ||
+                              ex.exceptionType === "EARLY_LEAVE_REVIEW"
+                                ? "bg-rose-100 text-rose-800 border border-rose-200"
+                                : ex.exceptionType === "AMBIGUOUS_PUNCH_SEQUENCE" ||
+                                  ex.exceptionType === "ODD_PUNCH_SEQUENCE"
+                                ? "bg-purple-100 text-purple-800 border border-purple-200"
+                                : ex.isSinglePunchMissing ||
+                                  ex.exceptionType === "SINGLE_PUNCH_MISSING" ||
+                                  ex.exceptionType === "MISSING_CHECKIN" ||
+                                  ex.exceptionType === "MISSING_CHECKOUT"
                                 ? "bg-amber-100 text-amber-800 border border-amber-200"
                                 : ex.exceptionType === "UNSCHEDULED_NIGHT_SHIFT"
                                 ? "bg-indigo-100 text-indigo-800 border border-indigo-200"
                                 : "bg-emerald-100 text-emerald-800 border border-emerald-200"
                             }`}
                           >
-                            {ex.isSinglePunchMissing ||
-                            ex.exceptionType === "SINGLE_PUNCH_MISSING"
-                              ? "Single Punch Only"
+                            {ex.exceptionType === "MID_SHIFT_EXIT_REVIEW"
+                              ? "Mid-Shift / Break Review"
+                              : ex.exceptionType === "EARLY_LEAVE_REVIEW"
+                              ? "Early Leave Review"
+                              : ex.exceptionType === "AMBIGUOUS_PUNCH_SEQUENCE"
+                              ? "Ambiguous Sequence"
+                              : ex.exceptionType === "ODD_PUNCH_SEQUENCE"
+                              ? `Odd Punches (${ex.totalPunches ?? 3})`
                               : ex.exceptionType === "UNSCHEDULED_NIGHT_SHIFT"
                               ? "Unscheduled Night Shift"
-                              : ex.exceptionType || "Missing Punch"}
+                              : ex.exceptionType === "MISSING_CHECKIN" || ex.exceptionType === "MISSING_CHECKOUT"
+                              ? ex.exceptionType.replace("_", " ")
+                              : ex.isSinglePunchMissing || ex.exceptionType === "SINGLE_PUNCH_MISSING"
+                              ? "Single Punch Only"
+                              : ex.exceptionType || "Review"}
                           </span>
+                          {ex.description && (
+                            <p className="text-[10px] text-slate-500 mt-1 max-w-[260px] truncate" title={ex.description}>
+                              {ex.description}
+                            </p>
+                          )}
                         </td>
                         <td className="py-3 px-4 text-right">
                           <button
                             onClick={() => setSelectedException(ex)}
                             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-medium text-xs shadow-xs transition-colors cursor-pointer"
                           >
-                            <span>Resolve</span>
+                            <span>Timeline / Resolve</span>
                           </button>
                         </td>
                       </tr>
