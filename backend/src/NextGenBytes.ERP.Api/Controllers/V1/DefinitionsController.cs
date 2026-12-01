@@ -56,6 +56,7 @@ public sealed class DefinitionsController : ControllerBase
     // ── Main Categories ─────────────────────────────────────
 
     [HttpGet("main-categories")]
+    [ModuleGate("Inventory")]
     [RequirePermission("Definitions.View")]
     [EndpointSummary("List main categories (paginated)")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -71,6 +72,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpGet("main-categories/{id:guid}")]
+    [ModuleGate("Inventory")]
     [RequirePermission("Definitions.View")]
     [EndpointSummary("Get main category by ID")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -85,6 +87,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpGet("main-categories/lookup")]
+    [ModuleGate("Inventory")]
     [RequirePermission("Definitions.View")]
     [EndpointSummary("List active main categories for lookup")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -96,6 +99,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpGet("main-categories/next-code")]
+    [ModuleGate("Inventory")]
     [RequirePermission("Definitions.View")]
     [EndpointSummary("Preview the next auto-generated main category code")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -107,6 +111,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpPost("main-categories")]
+    [ModuleGate("Inventory")]
     [RequirePermission("Definitions.Edit")]
     [EndpointSummary("Create a main category")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -119,6 +124,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpPut("main-categories/{id:guid}")]
+    [ModuleGate("Inventory")]
     [RequirePermission("Definitions.Edit")]
     [EndpointSummary("Update a main category")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -134,6 +140,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpPatch("main-categories/{id:guid}/status")]
+    [ModuleGate("Inventory")]
     [RequirePermission("Definitions.Edit")]
     [EndpointSummary("Update main category status")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -149,6 +156,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpDelete("main-categories/{id:guid}")]
+    [ModuleGate("Inventory")]
     [RequirePermission("Definitions.Edit")]
     [EndpointSummary("Soft delete a main category")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -165,6 +173,7 @@ public sealed class DefinitionsController : ControllerBase
     // ── Sub Categories ──────────────────────────────────────
 
     [HttpGet("sub-categories")]
+    [ModuleGate("Inventory")]
     [RequirePermission("Definitions.View")]
     [EndpointSummary("List sub categories (paginated)")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -181,6 +190,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpGet("sub-categories/{id:guid}")]
+    [ModuleGate("Inventory")]
     [RequirePermission("Definitions.View")]
     [EndpointSummary("Get sub category by ID")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -195,6 +205,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpGet("sub-categories/next-code")]
+    [ModuleGate("Inventory")]
     [RequirePermission("Definitions.View")]
     [EndpointSummary("Preview the next auto-generated sub category code")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -206,6 +217,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpPost("sub-categories")]
+    [ModuleGate("Inventory")]
     [RequirePermission("Definitions.Edit")]
     [EndpointSummary("Create a sub category")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -218,6 +230,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpPut("sub-categories/{id:guid}")]
+    [ModuleGate("Inventory")]
     [RequirePermission("Definitions.Edit")]
     [EndpointSummary("Update a sub category")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -233,6 +246,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpPatch("sub-categories/{id:guid}/status")]
+    [ModuleGate("Inventory")]
     [RequirePermission("Definitions.Edit")]
     [EndpointSummary("Update sub category status")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -248,6 +262,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpDelete("sub-categories/{id:guid}")]
+    [ModuleGate("Inventory")]
     [RequirePermission("Definitions.Edit")]
     [EndpointSummary("Soft delete a sub category")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -264,6 +279,7 @@ public sealed class DefinitionsController : ControllerBase
     // ── Brands ───────────────────────────────────────────────
 
     [HttpGet("brands")]
+    [ModuleGate("Inventory")]
     [RequirePermission("Definitions.View")]
     [EndpointSummary("List brands (paginated)")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -279,6 +295,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpGet("brands/{id:guid}")]
+    [ModuleGate("Inventory")]
     [RequirePermission("Definitions.View")]
     [EndpointSummary("Get brand by ID")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -293,6 +310,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpGet("brands/next-code")]
+    [ModuleGate("Inventory")]
     [RequirePermission("Definitions.View")]
     [EndpointSummary("Preview the next auto-generated brand code")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -304,6 +322,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpPost("brands")]
+    [ModuleGate("Inventory")]
     [RequirePermission("Definitions.Edit")]
     [EndpointSummary("Create a brand")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -316,6 +335,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpPut("brands/{id:guid}")]
+    [ModuleGate("Inventory")]
     [RequirePermission("Definitions.Edit")]
     [EndpointSummary("Update a brand")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -331,6 +351,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpPatch("brands/{id:guid}/status")]
+    [ModuleGate("Inventory")]
     [RequirePermission("Definitions.Edit")]
     [EndpointSummary("Update brand status")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -346,6 +367,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpDelete("brands/{id:guid}")]
+    [ModuleGate("Inventory")]
     [RequirePermission("Definitions.Edit")]
     [EndpointSummary("Soft delete a brand")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -362,6 +384,7 @@ public sealed class DefinitionsController : ControllerBase
     // ── Warehouses ───────────────────────────────────────────
 
     [HttpGet("warehouses")]
+    [ModuleGate("Inventory")]
     [RequirePermission("Definitions.View")]
     [EndpointSummary("List warehouses (paginated)")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -377,6 +400,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpGet("warehouses/{id:guid}")]
+    [ModuleGate("Inventory")]
     [RequirePermission("Definitions.View")]
     [EndpointSummary("Get warehouse by ID")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -391,6 +415,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpGet("warehouses/next-code")]
+    [ModuleGate("Inventory")]
     [RequirePermission("Definitions.View")]
     [EndpointSummary("Preview the next auto-generated warehouse code")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -402,6 +427,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpPost("warehouses")]
+    [ModuleGate("Inventory")]
     [RequirePermission("Definitions.Edit")]
     [EndpointSummary("Create a warehouse")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -414,6 +440,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpPut("warehouses/{id:guid}")]
+    [ModuleGate("Inventory")]
     [RequirePermission("Definitions.Edit")]
     [EndpointSummary("Update a warehouse")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -429,6 +456,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpPatch("warehouses/{id:guid}/status")]
+    [ModuleGate("Inventory")]
     [RequirePermission("Definitions.Edit")]
     [EndpointSummary("Update warehouse status")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -444,6 +472,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpDelete("warehouses/{id:guid}")]
+    [ModuleGate("Inventory")]
     [RequirePermission("Definitions.Edit")]
     [EndpointSummary("Soft delete a warehouse")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -460,6 +489,7 @@ public sealed class DefinitionsController : ControllerBase
     // ── Product Groups ───────────────────────────────────────
 
     [HttpGet("product-groups")]
+    [ModuleGate("Inventory")]
     [RequirePermission("Definitions.View")]
     [EndpointSummary("List product groups (paginated)")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -475,6 +505,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpGet("product-groups/{id:guid}")]
+    [ModuleGate("Inventory")]
     [RequirePermission("Definitions.View")]
     [EndpointSummary("Get product group by ID")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -489,6 +520,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpGet("product-groups/next-code")]
+    [ModuleGate("Inventory")]
     [RequirePermission("Definitions.View")]
     [EndpointSummary("Preview the next auto-generated product group code")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -500,6 +532,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpPost("product-groups")]
+    [ModuleGate("Inventory")]
     [RequirePermission("Definitions.Edit")]
     [EndpointSummary("Create a product group")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -512,6 +545,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpPut("product-groups/{id:guid}")]
+    [ModuleGate("Inventory")]
     [RequirePermission("Definitions.Edit")]
     [EndpointSummary("Update a product group")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -527,6 +561,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpPatch("product-groups/{id:guid}/status")]
+    [ModuleGate("Inventory")]
     [RequirePermission("Definitions.Edit")]
     [EndpointSummary("Update product group status")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -542,6 +577,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpDelete("product-groups/{id:guid}")]
+    [ModuleGate("Inventory")]
     [RequirePermission("Definitions.Edit")]
     [EndpointSummary("Soft delete a product group")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -558,6 +594,7 @@ public sealed class DefinitionsController : ControllerBase
     // ── Transporters ─────────────────────────────────────────
 
     [HttpGet("transporters")]
+    [ModuleGate("Inventory")]
     [RequirePermission("Definitions.View")]
     [EndpointSummary("List transporters (paginated)")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -573,6 +610,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpGet("transporters/{id:guid}")]
+    [ModuleGate("Inventory")]
     [RequirePermission("Definitions.View")]
     [EndpointSummary("Get transporter by ID")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -587,6 +625,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpGet("transporters/next-code")]
+    [ModuleGate("Inventory")]
     [RequirePermission("Definitions.View")]
     [EndpointSummary("Preview the next auto-generated transporter code")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -598,6 +637,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpPost("transporters")]
+    [ModuleGate("Inventory")]
     [RequirePermission("Definitions.Edit")]
     [EndpointSummary("Create a transporter")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -610,6 +650,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpPut("transporters/{id:guid}")]
+    [ModuleGate("Inventory")]
     [RequirePermission("Definitions.Edit")]
     [EndpointSummary("Update a transporter")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -625,6 +666,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpPatch("transporters/{id:guid}/status")]
+    [ModuleGate("Inventory")]
     [RequirePermission("Definitions.Edit")]
     [EndpointSummary("Update transporter status")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -640,6 +682,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpDelete("transporters/{id:guid}")]
+    [ModuleGate("Inventory")]
     [RequirePermission("Definitions.Edit")]
     [EndpointSummary("Soft delete a transporter")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -656,6 +699,7 @@ public sealed class DefinitionsController : ControllerBase
     // ── Product Types ─────────────────────────────────────────
 
     [HttpGet("product-types")]
+    [ModuleGate("Inventory")]
     [RequirePermission("Definitions.View")]
     [EndpointSummary("List product types (paginated)")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -671,6 +715,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpGet("product-types/{id:guid}")]
+    [ModuleGate("Inventory")]
     [RequirePermission("Definitions.View")]
     [EndpointSummary("Get product type by ID")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -685,6 +730,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpPost("product-types")]
+    [ModuleGate("Inventory")]
     [RequirePermission("Definitions.Edit")]
     [EndpointSummary("Create a product type")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -697,6 +743,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpPut("product-types/{id:guid}")]
+    [ModuleGate("Inventory")]
     [RequirePermission("Definitions.Edit")]
     [EndpointSummary("Update a product type")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -712,6 +759,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpPatch("product-types/{id:guid}/status")]
+    [ModuleGate("Inventory")]
     [RequirePermission("Definitions.Edit")]
     [EndpointSummary("Update product type status")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -727,6 +775,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpDelete("product-types/{id:guid}")]
+    [ModuleGate("Inventory")]
     [RequirePermission("Definitions.Edit")]
     [EndpointSummary("Soft delete a product type")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -743,6 +792,7 @@ public sealed class DefinitionsController : ControllerBase
     // ── Units ─────────────────────────────────────────────────
 
     [HttpGet("units")]
+    [ModuleGate("Inventory")]
     [RequirePermission("Definitions.View")]
     [EndpointSummary("List units (paginated)")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -758,6 +808,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpGet("units/{id:guid}")]
+    [ModuleGate("Inventory")]
     [RequirePermission("Definitions.View")]
     [EndpointSummary("Get unit by ID")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -772,6 +823,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpPost("units")]
+    [ModuleGate("Inventory")]
     [RequirePermission("Definitions.Edit")]
     [EndpointSummary("Create a unit")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -784,6 +836,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpPut("units/{id:guid}")]
+    [ModuleGate("Inventory")]
     [RequirePermission("Definitions.Edit")]
     [EndpointSummary("Update a unit")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -799,6 +852,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpPatch("units/{id:guid}/status")]
+    [ModuleGate("Inventory")]
     [RequirePermission("Definitions.Edit")]
     [EndpointSummary("Update unit status")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -814,6 +868,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpDelete("units/{id:guid}")]
+    [ModuleGate("Inventory")]
     [RequirePermission("Definitions.Edit")]
     [EndpointSummary("Soft delete a unit")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -830,6 +885,7 @@ public sealed class DefinitionsController : ControllerBase
     // ── Vendors ─────────────────────────────────────────────
 
     [HttpGet("vendors")]
+    [ModuleGate("Inventory", "Purchases")]
     [RequirePermission("Definitions.View")]
     [EndpointSummary("List vendors (paginated)")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -845,6 +901,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpGet("vendors/{id:guid}")]
+    [ModuleGate("Inventory", "Purchases")]
     [RequirePermission("Definitions.View")]
     [EndpointSummary("Get vendor by ID")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -859,6 +916,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpGet("vendors/next-code")]
+    [ModuleGate("Inventory", "Purchases")]
     [RequirePermission("Definitions.View")]
     [EndpointSummary("Preview the next auto-generated vendor code")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -870,6 +928,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpPost("vendors")]
+    [ModuleGate("Inventory", "Purchases")]
     [RequirePermission("Definitions.Edit")]
     [EndpointSummary("Create a vendor (VendorCode auto-generated)")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -882,6 +941,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpPut("vendors/{id:guid}")]
+    [ModuleGate("Inventory", "Purchases")]
     [RequirePermission("Definitions.Edit")]
     [EndpointSummary("Update a vendor")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -897,6 +957,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpPatch("vendors/{id:guid}/status")]
+    [ModuleGate("Inventory", "Purchases")]
     [RequirePermission("Definitions.Edit")]
     [EndpointSummary("Update vendor status")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -912,6 +973,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpDelete("vendors/{id:guid}")]
+    [ModuleGate("Inventory", "Purchases")]
     [RequirePermission("Definitions.Edit")]
     [EndpointSummary("Soft delete a vendor")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -928,6 +990,7 @@ public sealed class DefinitionsController : ControllerBase
     // ── Customers ────────────────────────────────────────────
 
     [HttpGet("customers")]
+    [ModuleGate("Inventory", "SalesOrders")]
     [RequirePermission("Definitions.View")]
     [EndpointSummary("List customers (paginated)")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -943,6 +1006,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpGet("customers/{id:guid}")]
+    [ModuleGate("Inventory", "SalesOrders")]
     [RequirePermission("Definitions.View")]
     [EndpointSummary("Get customer by ID")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -957,6 +1021,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpGet("customers/next-code")]
+    [ModuleGate("Inventory", "SalesOrders")]
     [RequirePermission("Definitions.View")]
     [EndpointSummary("Preview the next auto-generated customer code")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -968,6 +1033,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpPost("customers")]
+    [ModuleGate("Inventory", "SalesOrders")]
     [RequirePermission("Definitions.Edit")]
     [EndpointSummary("Create a customer (CustomerCode auto-generated)")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -980,6 +1046,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpPut("customers/{id:guid}")]
+    [ModuleGate("Inventory", "SalesOrders")]
     [RequirePermission("Definitions.Edit")]
     [EndpointSummary("Update a customer")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -995,6 +1062,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpPatch("customers/{id:guid}/status")]
+    [ModuleGate("Inventory", "SalesOrders")]
     [RequirePermission("Definitions.Edit")]
     [EndpointSummary("Update customer status")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -1010,6 +1078,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpDelete("customers/{id:guid}")]
+    [ModuleGate("Inventory", "SalesOrders")]
     [RequirePermission("Definitions.Edit")]
     [EndpointSummary("Soft delete a customer")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -1026,6 +1095,7 @@ public sealed class DefinitionsController : ControllerBase
     // ── Departments ──────────────────────────────────────────
 
     [HttpGet("departments")]
+    [ModuleGate("Payroll", "Inventory")]
     [RequirePermission("Definitions.View")]
     [EndpointSummary("List departments (paginated)")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -1041,6 +1111,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpGet("departments/{id:guid}")]
+    [ModuleGate("Payroll", "Inventory")]
     [RequirePermission("Definitions.View")]
     [EndpointSummary("Get department by ID")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -1055,6 +1126,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpGet("departments/next-code")]
+    [ModuleGate("Payroll", "Inventory")]
     [RequirePermission("Definitions.View")]
     [EndpointSummary("Preview the next auto-generated department code")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -1066,6 +1138,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpPost("departments")]
+    [ModuleGate("Payroll", "Inventory")]
     [RequirePermission("Definitions.Edit")]
     [EndpointSummary("Create a department")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -1078,6 +1151,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpPut("departments/{id:guid}")]
+    [ModuleGate("Payroll", "Inventory")]
     [RequirePermission("Definitions.Edit")]
     [EndpointSummary("Update a department")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -1093,6 +1167,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpPatch("departments/{id:guid}/status")]
+    [ModuleGate("Payroll", "Inventory")]
     [RequirePermission("Definitions.Edit")]
     [EndpointSummary("Update department status")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -1108,6 +1183,7 @@ public sealed class DefinitionsController : ControllerBase
     }
 
     [HttpDelete("departments/{id:guid}")]
+    [ModuleGate("Payroll", "Inventory")]
     [RequirePermission("Definitions.Edit")]
     [EndpointSummary("Soft delete a department")]
     [ProducesResponseType(StatusCodes.Status200OK)]

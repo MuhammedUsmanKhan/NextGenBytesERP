@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { FileText, Calendar, ArrowDown, Printer, RefreshCcw, Sparkles } from "lucide-react"
 import { useNotificationStore } from "@/stores/notification.store"
+import { ComingSoonOverlay } from "@/components/shared/ComingSoonOverlay"
 
 const templates = [
   { id: "sales", name: "Sales Revenue Summary", desc: "Outbound sales, customer analytics, and revenue metrics." },
@@ -73,7 +74,11 @@ export default function Reports() {
   const currentReport = reportData[activeTemplate]
 
   return (
-    <div className="space-y-6 select-none">
+    <ComingSoonOverlay
+      title="Reports & Analytics Coming Soon"
+      description="Consolidated operational and financial reports are currently under development. Payroll reports remain active under Payroll -> Reports."
+    >
+      <div className="space-y-6 select-none">
       {/* Breadcrumbs */}
       <div className="flex items-center gap-2 text-xs text-slate-500 font-medium">
         <span>Home</span>
@@ -279,6 +284,7 @@ export default function Reports() {
           )}
         </div>
       </div>
-    </div>
+      </div>
+    </ComingSoonOverlay>
   )
 }

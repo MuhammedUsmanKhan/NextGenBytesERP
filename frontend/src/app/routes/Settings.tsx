@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { Info, Key, Check } from "lucide-react"
 import { useNotificationStore } from "@/stores/notification.store"
+import { ComingSoonOverlay } from "@/components/shared/ComingSoonOverlay"
 
 export default function Settings() {
   const addNotification = useNotificationStore((s) => s.addNotification)
@@ -23,7 +24,11 @@ export default function Settings() {
   }
 
   return (
-    <div className="space-y-6 select-none">
+    <ComingSoonOverlay
+      title="System Settings Coming Soon"
+      description="Global ERP configuration, currency defaults, and integration settings will be enabled here soon."
+    >
+      <div className="space-y-6 select-none">
       {/* Breadcrumbs */}
       <div className="flex items-center gap-2 text-xs text-slate-500 font-medium">
         <span>Home</span>
@@ -170,6 +175,7 @@ export default function Settings() {
           </div>
         </div>
       </div>
-    </div>
+      </div>
+    </ComingSoonOverlay>
   )
 }

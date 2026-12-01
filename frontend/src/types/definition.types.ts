@@ -1,18 +1,33 @@
+import type { ActiveModules } from "@/stores/module.store"
+
 export type DefinitionTab = "main-categories" | "sub-categories" | "brands" | "warehouses" | "product-groups" | "transporters" | "product-types" | "units" | "vendors" | "customers" | "departments"
 
-export const DEFINITION_TABS: { key: DefinitionTab; label: string }[] = [
-  { key: "main-categories", label: "Main Category" },
-  { key: "sub-categories", label: "Sub Category" },
-  { key: "brands", label: "Brand" },
-  { key: "warehouses", label: "Warehouse" },
-  { key: "product-groups", label: "Product Group" },
-  { key: "transporters", label: "Transporter" },
-  { key: "product-types", label: "Product Types" },
-  { key: "units", label: "Units" },
-  { key: "vendors", label: "Vendor" },
-  { key: "customers", label: "Customer" },
-  { key: "departments", label: "Department" },
+export interface DefinitionTabConfig {
+  key: DefinitionTab
+  label: string
+  /** Tab is visible if ANY listed module is enabled (OR condition). */
+  requiredModules: (keyof ActiveModules)[]
+}
+
+export const DEFINITION_TABS: DefinitionTabConfig[] = [
+  { key: "main-categories", label: "Main Category", requiredModules: ["inventory"] },
+  { key: "sub-categories", label: "Sub Category", requiredModules: ["inventory"] },
+  { key: "brands", label: "Brand", requiredModules: ["inventory"] },
+  { key: "warehouses", label: "Warehouse", requiredModules: ["inventory"] },
+  { key: "product-groups", label: "Product Group", requiredModules: ["inventory"] },
+  { key: "transporters", label: "Transporter", requiredModules: ["inventory"] },
+  { key: "product-types", label: "Product Types", requiredModules: ["inventory"] },
+  { key: "units", label: "Units", requiredModules: ["inventory"] },
+  { key: "vendors", label: "Vendor", requiredModules: ["inventory", "purchases"] },
+  { key: "customers", label: "Customer", requiredModules: ["inventory", "salesOrders"] },
+  { key: "departments", label: "Department", requiredModules: ["payroll", "inventory"] },
 ]
+
+export function getVisibleDefinitionTabs(
+  isModuleEnabled: (name: keyof ActiveModules) => boolean
+): DefinitionTabConfig[] {
+  return DEFINITION_TABS.filter((tab) => tab.requiredModules.some((mod) => isModuleEnabled(mod)))
+}
 
 export interface MainCategoryDto {
   id: string

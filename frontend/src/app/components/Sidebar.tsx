@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils"
 import { useSidebar } from "@/hooks/useSidebar"
 import { useAuthStore } from "@/stores/auth.store"
 import { useModuleStore, type ActiveModules } from "@/stores/module.store"
+import { getVisibleDefinitionTabs } from "@/types/definition.types"
 import {
   LayoutDashboard,
   ShoppingBag,
@@ -97,22 +98,32 @@ const navigation: NavItem[] = [
 export function Sidebar() {
   const { collapsed, setCollapsed } = useSidebar()
   const { pathname } = useLocation()
-  const { isModuleEnabled, fetchModules } = useModuleStore()
+  const { isLoaded, isLoading, error, isModuleEnabled, fetchModules } = useModuleStore()
   const userPermissions = useAuthStore((s) => s.currentUser?.permissions ?? [])
   const hasPerm = (perm?: string) => !perm || userPermissions.includes(perm)
 
   useEffect(() => {
-    fetchModules()
-  }, [fetchModules])
+    if (!isLoaded && !isLoading && !error) {
+      void fetchModules()
+    }
+  }, [isLoaded, isLoading, error, fetchModules])
+
+  const hasVisibleDefinitions = getVisibleDefinitionTabs(isModuleEnabled).length > 0
+  const canAccessItemModule = (mod?: keyof ActiveModules, path?: string) => {
+    if (!mod) return true
+    if (!isModuleEnabled(mod)) return false
+    if (path === "/definitions") return hasVisibleDefinitions
+    return true
+  }
 
   const visibleNavigation = navigation
-    .filter((item) => (!item.module || isModuleEnabled(item.module)) && hasPerm(item.permission))
+    .filter((item) => canAccessItemModule(item.module, item.path) && hasPerm(item.permission))
     .map((item) =>
       item.children
         ? {
             ...item,
             children: item.children.filter(
-              (child) => (!child.module || isModuleEnabled(child.module)) && hasPerm(child.permission)
+              (child) => canAccessItemModule(child.module, child.path) && hasPerm(child.permission)
             ),
           }
         : item

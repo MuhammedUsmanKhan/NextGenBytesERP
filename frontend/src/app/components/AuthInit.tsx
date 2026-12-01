@@ -1,25 +1,24 @@
 import { useEffect, useState } from "react"
 import { refresh } from "@/api/auth.api"
 import { useAuthStore } from "@/stores/auth.store"
+import { useModuleStore } from "@/stores/module.store"
 import { Loader2 } from "lucide-react"
 
 export function AuthInit({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true)
   const setAccessToken = useAuthStore((s) => s.setAccessToken)
+  const fetchModules = useModuleStore((s) => s.fetchModules)
 
   useEffect(() => {
     async function init() {
-      try {
-        const data = await refresh()
-        setAccessToken(data.accessToken)
-      } catch {
-        // Not authenticated — stay on login
-      } finally {
-        setLoading(false)
+      const [authResult] = await Promise.allSettled([refresh(), fetchModules()])
+      if (authResult.status === "fulfilled") {
+        setAccessToken(authResult.value.accessToken)
       }
+      setLoading(false)
     }
     init()
-  }, [setAccessToken])
+  }, [setAccessToken, fetchModules])
 
   if (loading) {
     return (

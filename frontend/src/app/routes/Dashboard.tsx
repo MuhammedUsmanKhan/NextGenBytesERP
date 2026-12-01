@@ -16,6 +16,7 @@ import {
 } from "lucide-react"
 import { ChartSkeleton } from "@/features/dashboard/components/ChartSkeleton"
 import { useNotificationStore } from "@/stores/notification.store"
+import { ComingSoonOverlay } from "@/components/shared/ComingSoonOverlay"
 
 const DashboardRevenueChart = lazy(
   () => import("@/features/dashboard/components/DashboardRevenueChart")
@@ -85,7 +86,11 @@ export default function Dashboard() {
   }
 
   return (
-    <div className="space-y-6 select-none">
+    <ComingSoonOverlay
+      title="Executive Dashboard Coming Soon"
+      description="Live KPIs, revenue analytics, and real-time operational widgets will be available here soon."
+    >
+      <div className="space-y-6 select-none">
       {/* Breadcrumbs */}
       <div className="flex items-center gap-2 text-xs text-slate-500 font-medium">
         <span className="text-slate-800">Home</span>
@@ -378,6 +383,7 @@ export default function Dashboard() {
           </div>
         </div>
       </div>
-    </div>
+      </div>
+    </ComingSoonOverlay>
   )
 }
