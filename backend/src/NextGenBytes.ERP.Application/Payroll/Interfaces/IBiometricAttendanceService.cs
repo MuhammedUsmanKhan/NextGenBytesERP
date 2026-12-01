@@ -29,6 +29,15 @@ public interface IBiometricAttendanceService
         ResolveAttendanceExceptionRequest request,
         string userId);
 
+    Task<ApiResponse<DailyTimelineDetailDto>> GetDailyTimelineAsync(
+        Guid dailyAttendanceId,
+        CancellationToken ct = default);
+
+    Task<ApiResponse<TimelinePreviewResponse>> PreviewTimelineAsync(
+        Guid dailyAttendanceId,
+        TimelinePreviewRequest request,
+        CancellationToken ct = default);
+
     Task<ApiResponse<List<BulkResolvePreviewItem>>> GetBulkResolvePreviewAsync(
         string monthYear,
         Guid? departmentId = null,

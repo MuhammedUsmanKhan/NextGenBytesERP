@@ -145,23 +145,39 @@ public sealed class BiometricAttendanceService : IBiometricAttendanceService
 
         var exceptionsFlagged = dailyRecords.Count(d => d.HasException);
 
-        // 6. Upsert into DailyAttendance table
+        // 6. Upsert into DailyAttendance table (skipping locked Approved/Paid payroll runs)
         if (dailyRecords.Count > 0)
         {
             var empIds = dailyRecords.Select(d => d.EmployeeId).Distinct().ToList();
             var dates = dailyRecords.Select(d => d.Date).Distinct().ToList();
+            var empCategoryById = activeEmployees.ToDictionary(e => e.Id, e => e.Category);
+
+            var lockedRuns = await _context.PayrollRuns
+                .AsNoTracking()
+                .Where(r => r.Status == PayrollRunStatus.Approved || r.Status == PayrollRunStatus.Paid)
+                .Select(r => new { r.MonthYear, r.DepartmentCategory })
+                .ToListAsync(ct);
 
             var existingDaily = await _context.DailyAttendances
                 .Where(d => empIds.Contains(d.EmployeeId) && dates.Contains(d.Date))
                 .ToDictionaryAsync(d => (d.EmployeeId, d.Date), ct);
 
+            var unlockedMonths = new HashSet<string>();
             foreach (var daily in dailyRecords)
             {
+                var ym = daily.Date.ToString("yyyy-MM");
+                empCategoryById.TryGetValue(daily.EmployeeId, out var empCategory);
+                bool isLocked = lockedRuns.Any(r => r.MonthYear == ym &&
+                    (string.IsNullOrEmpty(r.DepartmentCategory) ||
+                     string.Equals(r.DepartmentCategory, empCategory, StringComparison.OrdinalIgnoreCase)));
+                if (isLocked) continue;
+
+                unlockedMonths.Add(ym);
                 if (existingDaily.TryGetValue((daily.EmployeeId, daily.Date), out var existing))
                 {
-                    if (existing.IsResolved || existing.Source == "MANUAL")
+                    if (existing.IsResolved || existing.HasManualTimelineOverride || existing.Source == "MANUAL")
                     {
-                        // NEVER overwrite resolved or manual daily records
+                        // NEVER overwrite resolved, reconstructed, or manual daily records
                         continue;
                     }
 
@@ -172,6 +188,10 @@ public sealed class BiometricAttendanceService : IBiometricAttendanceService
                     existing.LateMinutes = daily.LateMinutes;
                     existing.EarlyLeaveMinutes = daily.EarlyLeaveMinutes;
                     existing.WorkedMinutes = daily.WorkedMinutes;
+                    existing.PaidBreakMinutes = daily.PaidBreakMinutes;
+                    existing.UnauthorizedAbsenceMinutes = daily.UnauthorizedAbsenceMinutes;
+                    existing.AuthorizedPaidAbsenceMinutes = daily.AuthorizedPaidAbsenceMinutes;
+                    existing.PayableMinutes = daily.PayableMinutes;
                     existing.OvertimeMinutes = daily.OvertimeMinutes;
                     existing.IsNightShift = daily.IsNightShift;
                     existing.IsAbsent = daily.IsAbsent;
@@ -180,6 +200,10 @@ public sealed class BiometricAttendanceService : IBiometricAttendanceService
                     existing.HasException = daily.HasException;
                     existing.IsSinglePunchMissing = daily.IsSinglePunchMissing;
                     existing.ExceptionType = daily.ExceptionType;
+                    existing.ResolutionNotes = daily.ResolutionNotes;
+                    existing.PunchTimelineJson = daily.PunchTimelineJson;
+                    existing.MidShiftIntervalsJson = daily.MidShiftIntervalsJson;
+                    existing.HasManualTimelineOverride = daily.HasManualTimelineOverride;
                     existing.ImportBatchId = batchId;
                     existing.UpdatedAt = DateTime.UtcNow;
                     existing.UpdatedBy = userId;
@@ -192,13 +216,8 @@ public sealed class BiometricAttendanceService : IBiometricAttendanceService
 
             await _context.SaveChangesAsync(ct);
 
-            // 7. Automatically sync into monthly attendance summaries for all distinct months in the upload
-            var distinctMonths = dailyRecords
-                .Select(d => d.Date.ToString("yyyy-MM"))
-                .Distinct()
-                .ToList();
-
-            foreach (var ym in distinctMonths)
+            // 7. Automatically sync into monthly attendance summaries for unlocked months in the upload
+            foreach (var ym in unlockedMonths)
             {
                 await SyncToMonthlySummaryInternalAsync(ym, userId, ct);
             }
@@ -261,47 +280,14 @@ public sealed class BiometricAttendanceService : IBiometricAttendanceService
 
         var total = await query.CountAsync();
 
-        var items = await query
+        var entities = await query
             .OrderByDescending(d => d.Date)
             .ThenBy(d => d.Employee.FullName)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
-            .Select(d => new DailyAttendanceResponse
-            {
-                Id = d.Id,
-                EmployeeId = d.EmployeeId,
-                EmployeeCode = d.Employee.Code,
-                EmployeeName = d.Employee.FullName,
-                DepartmentName = d.Employee.Department != null ? d.Employee.Department.Name : null,
-                ShiftName = d.Employee.ShiftDefinition != null ? d.Employee.ShiftDefinition.Name : "Standard Shift",
-                Date = d.Date,
-                FirstPunchIn = d.FirstPunchIn,
-                LastPunchOut = d.LastPunchOut,
-                TotalPunches = d.TotalPunches,
-                LateMinutes = d.LateMinutes,
-                EarlyLeaveMinutes = d.EarlyLeaveMinutes,
-                WorkedMinutes = d.WorkedMinutes,
-                OvertimeMinutes = d.OvertimeMinutes,
-                IsNightShift = d.IsNightShift,
-                IsAbsent = d.IsAbsent,
-                IsWeekend = d.IsWeekend,
-                IsHoliday = d.IsHoliday,
-                IsExcusedPostNightRest = d.IsExcusedPostNightRest,
-                ShiftPayMultiplier = d.ShiftPayMultiplier,
-                IsBaseWageApproved = d.IsBaseWageApproved,
-                IsOvertimeApproved = d.IsOvertimeApproved,
-                PendingOvertimeMinutes = d.PendingOvertimeMinutes,
-                PendingPayMultiplier = d.PendingPayMultiplier,
-                HasException = d.HasException,
-                IsSinglePunchMissing = d.IsSinglePunchMissing,
-                ExceptionType = d.ExceptionType,
-                IsResolved = d.IsResolved,
-                ResolvedBy = d.ResolvedBy,
-                ResolvedAt = d.ResolvedAt,
-                ResolutionNotes = d.ResolutionNotes,
-                Source = d.Source
-            })
             .ToListAsync();
+
+        var items = entities.Select(MapDailyToResponse).ToList();
 
         return ApiResponse<PagedResponse<DailyAttendanceResponse>>.Ok(
             new PagedResponse<DailyAttendanceResponse>
@@ -335,35 +321,195 @@ public sealed class BiometricAttendanceService : IBiometricAttendanceService
             query = query.Where(d => d.Employee.DepartmentId == departmentId.Value);
         }
 
-        var items = await query
+        var entities = await query
             .OrderBy(d => d.Date)
             .ThenBy(d => d.Employee.FullName)
-            .Select(d => new AttendanceExceptionResponse
-            {
-                DailyAttendanceId = d.Id,
-                EmployeeId = d.EmployeeId,
-                EmployeeCode = d.Employee.Code,
-                EmployeeName = d.Employee.FullName,
-                DepartmentName = d.Employee.Department != null ? d.Employee.Department.Name : null,
-                BiometricDeviceId = d.Employee.BiometricDeviceId,
-                Date = d.Date,
-                RecordedPunchIn = d.FirstPunchIn,
-                RecordedPunchOut = d.LastPunchOut,
-                FirstPunchIn = d.FirstPunchIn,
-                LastPunchOut = d.LastPunchOut,
-                IsSinglePunchMissing = d.IsSinglePunchMissing,
-                ExceptionType = d.ExceptionType ?? "AMBIGUOUS_PUNCH",
-                Description = d.IsSinglePunchMissing
-                    ? "Single punch recorded. Checkout time is missing."
-                    : "Punch exception detected.",
-                IsResolved = d.IsResolved,
-                ResolutionNotes = d.ResolutionNotes,
-                IsNightShift = d.IsNightShift,
-                TotalPunches = d.TotalPunches
-            })
             .ToListAsync();
 
+        var items = entities.Select(d => new AttendanceExceptionResponse
+        {
+            DailyAttendanceId = d.Id,
+            EmployeeId = d.EmployeeId,
+            EmployeeCode = d.Employee.Code,
+            EmployeeName = d.Employee.FullName,
+            DepartmentName = d.Employee.Department?.Name,
+            BiometricDeviceId = d.Employee.BiometricDeviceId,
+            Date = d.Date,
+            RecordedPunchIn = d.FirstPunchIn,
+            RecordedPunchOut = d.LastPunchOut,
+            FirstPunchIn = d.FirstPunchIn,
+            LastPunchOut = d.LastPunchOut,
+            IsSinglePunchMissing = d.IsSinglePunchMissing,
+            ExceptionType = d.ExceptionType ?? "AMBIGUOUS_PUNCH",
+            Description = FormatExceptionDescription(d),
+            IsResolved = d.IsResolved,
+            ResolutionNotes = d.ResolutionNotes,
+            IsNightShift = d.IsNightShift,
+            TotalPunches = d.TotalPunches,
+            LateMinutes = d.LateMinutes,
+            EarlyLeaveMinutes = d.EarlyLeaveMinutes,
+            WorkedMinutes = d.WorkedMinutes,
+            PaidBreakMinutes = d.PaidBreakMinutes,
+            UnauthorizedAbsenceMinutes = d.UnauthorizedAbsenceMinutes,
+            AuthorizedPaidAbsenceMinutes = d.AuthorizedPaidAbsenceMinutes,
+            PayableMinutes = d.PayableMinutes,
+            HasManualTimelineOverride = d.HasManualTimelineOverride,
+            TimelinePunches = AttendanceTimelineEvaluator.DeserializeTimeline(d.PunchTimelineJson),
+            MidShiftIntervals = AttendanceTimelineEvaluator.DeserializeIntervals(d.MidShiftIntervalsJson)
+        }).ToList();
+
         return ApiResponse<List<AttendanceExceptionResponse>>.Ok(items);
+    }
+
+    public async Task<ApiResponse<DailyTimelineDetailDto>> GetDailyTimelineAsync(
+        Guid dailyAttendanceId,
+        CancellationToken ct = default)
+    {
+        var record = await _context.DailyAttendances
+            .Include(d => d.Employee)
+                .ThenInclude(e => e.Department)
+            .Include(d => d.Employee)
+                .ThenInclude(e => e.ShiftDefinition)
+            .FirstOrDefaultAsync(d => d.Id == dailyAttendanceId, ct);
+
+        if (record == null)
+        {
+            return ApiResponse<DailyTimelineDetailDto>.Fail("Daily attendance record not found.");
+        }
+
+        var ctx = await BuildTimelineContextAsync(record, ct);
+        var timeline = await ResolveInitialTimelineAsync(record, ctx.Rules, ct);
+        var intervals = AttendanceTimelineEvaluator.DeserializeIntervals(record.MidShiftIntervalsJson);
+
+        // Fallback compute diagnostic intervals if not yet persisted (e.g. legacy records)
+        if (intervals.Count == 0 && timeline.Count >= 2 && !record.IsAbsent)
+        {
+            var diagEval = AttendanceTimelineEvaluator.Evaluate(
+                record.Date,
+                ctx.ResolvedShift,
+                ctx.Rules,
+                timeline,
+                isWeekend: record.IsWeekend,
+                isHoliday: record.IsHoliday,
+                isDay2PostNightGate: ctx.IsDay2PostNightGate,
+                hasManualTimelineOverride: record.HasManualTimelineOverride);
+            intervals = diagEval.MidShiftIntervals;
+        }
+
+        var breakWindow = AttendanceTimelineEvaluator.ResolveBreakWindow(
+            record.Date,
+            ctx.ResolvedShift.ShiftStart,
+            ctx.ResolvedShift.RosterAssignment?.BreakStart ?? ctx.ResolvedShift.BreakStart,
+            ctx.ResolvedShift.RosterAssignment?.BreakEnd ?? ctx.ResolvedShift.BreakEnd,
+            ctx.ResolvedShift.RosterAssignment?.IsBreakPaid ?? ctx.ResolvedShift.IsBreakPaid,
+            ctx.ResolvedShift.IsOvernightShift,
+            ctx.Rules,
+            record.IsNightShift);
+
+        var (isLocked, lockReason) = await CheckPayrollLockAsync(record.Date.ToString("yyyy-MM"), record.Employee.Category, ct);
+
+        var detail = new DailyTimelineDetailDto
+        {
+            Attendance = MapDailyToResponse(record),
+            RawPunches = ctx.RawPunches.Select(r => new RawPunchItemDto
+            {
+                Id = r.Id,
+                PunchTimestamp = r.PunchTimestamp,
+                PunchState = r.PunchState,
+                PunchStateLabel = r.PunchState switch
+                {
+                    0 => "Check In",
+                    1 => "Check Out",
+                    2 => "Break Out",
+                    3 => "Break In",
+                    4 => "OT In",
+                    5 => "OT Out",
+                    _ => "Scan"
+                },
+                IsDuplicateFiltered = r.IsDuplicateFiltered,
+                TerminalId = r.TerminalId.ToString()
+            }).ToList(),
+            TimelinePunches = timeline,
+            MidShiftIntervals = intervals,
+            ExpectedShiftName = ctx.ResolvedShift.Name,
+            ExpectedShiftStart = ctx.ResolvedShift.ShiftStart,
+            ExpectedShiftEnd = ctx.ResolvedShift.ShiftEnd,
+            ScheduledBreakStart = breakWindow.HasValue ? TimeOnly.FromDateTime(breakWindow.Value.StartDt) : null,
+            ScheduledBreakEnd = breakWindow.HasValue ? TimeOnly.FromDateTime(breakWindow.Value.EndDt) : null,
+            ScheduledIsBreakPaid = breakWindow?.IsPaid ?? ctx.Rules.DefaultIsBreakPaid,
+            MinuteRate = ctx.MinuteRate,
+            IsPayrollLocked = isLocked,
+            PayrollLockReason = lockReason
+        };
+
+        return ApiResponse<DailyTimelineDetailDto>.Ok(detail);
+    }
+
+    public async Task<ApiResponse<TimelinePreviewResponse>> PreviewTimelineAsync(
+        Guid dailyAttendanceId,
+        TimelinePreviewRequest request,
+        CancellationToken ct = default)
+    {
+        var record = await _context.DailyAttendances
+            .Include(d => d.Employee)
+                .ThenInclude(e => e.Department)
+            .Include(d => d.Employee)
+                .ThenInclude(e => e.ShiftDefinition)
+            .FirstOrDefaultAsync(d => d.Id == dailyAttendanceId, ct);
+
+        if (record == null)
+        {
+            return ApiResponse<TimelinePreviewResponse>.Fail("Daily attendance record not found.");
+        }
+
+        var ctx = await BuildTimelineContextAsync(record, ct);
+        var normalizedTimeline = await EnrichWithOriginalRawMetadataAsync(request.TimelinePunches, record.EmployeeId, ct);
+
+        var eval = AttendanceTimelineEvaluator.Evaluate(
+            record.Date,
+            ctx.ResolvedShift,
+            ctx.Rules,
+            normalizedTimeline,
+            isWeekend: record.IsWeekend,
+            isHoliday: record.IsHoliday,
+            isDay2PostNightGate: ctx.IsDay2PostNightGate,
+            hasManualTimelineOverride: true,
+            intervalDecisions: request.IntervalDecisions,
+            markPresentWithStandardHours: request.MarkPresentWithStandardHours,
+            markDayAbsent: request.MarkDayAbsent,
+            approveAsNightShift: request.ApproveAsNightShift,
+            approveOvertime: request.ApproveOvertime,
+            approvedMultiplier: request.ApprovedMultiplier);
+
+        if (!eval.IsValidSequence)
+        {
+            return ApiResponse<TimelinePreviewResponse>.Fail(eval.ValidationError ?? "Invalid punch timeline sequence.");
+        }
+
+        int finalOvertime = request.ApproveOvertime ? eval.OvertimeMinutes : 0;
+
+        var response = new TimelinePreviewResponse
+        {
+            FirstPunchIn = eval.FirstPunchIn,
+            LastPunchOut = eval.LastPunchOut,
+            TotalPunches = eval.TotalPunches,
+            WorkedMinutes = eval.WorkedMinutes,
+            PaidBreakMinutes = eval.PaidBreakMinutes,
+            LateMinutes = eval.LateMinutes,
+            EarlyLeaveMinutes = eval.EarlyLeaveMinutes,
+            UnauthorizedAbsenceMinutes = eval.UnauthorizedAbsenceMinutes,
+            AuthorizedPaidAbsenceMinutes = eval.AuthorizedPaidAbsenceMinutes,
+            PayableMinutes = eval.PayableMinutes,
+            OvertimeMinutes = finalOvertime,
+            HasException = eval.HasException,
+            ExceptionType = eval.ExceptionType,
+            IsNightShift = eval.IsNightShift,
+            TimelinePunches = eval.TimelinePunches,
+            MidShiftIntervals = eval.MidShiftIntervals,
+            EstimatedUnauthorizedDeduction = Math.Round(eval.UnauthorizedAbsenceMinutes * ctx.MinuteRate, 2)
+        };
+
+        return ApiResponse<TimelinePreviewResponse>.Ok(response);
     }
 
     public async Task<ApiResponse<DailyAttendanceResponse>> ResolveExceptionAsync(
@@ -383,116 +529,268 @@ public sealed class BiometricAttendanceService : IBiometricAttendanceService
             return ApiResponse<DailyAttendanceResponse>.Fail("Daily attendance record not found.");
         }
 
-        if (request.CorrectedPunchIn.HasValue)
-            record.FirstPunchIn = request.CorrectedPunchIn.Value;
-
-        if (request.CorrectedPunchOut.HasValue)
-            record.LastPunchOut = request.CorrectedPunchOut.Value;
-
-        // Recompute worked minutes and overtime
-        if (record.FirstPunchIn.HasValue && record.LastPunchOut.HasValue)
+        var ym = record.Date.ToString("yyyy-MM");
+        var (isLocked, lockReason) = await CheckPayrollLockAsync(ym, record.Employee.Category, CancellationToken.None);
+        if (isLocked)
         {
-            var worked = (int)(record.LastPunchOut.Value.ToTimeSpan() - record.FirstPunchIn.Value.ToTimeSpan()).TotalMinutes;
-            if (worked < 0)
-            {
-                // Overnight shift crossing midnight (e.g. In 18:10, Out 08:00)
-                worked += 1440;
-            }
-            record.WorkedMinutes = Math.Max(0, worked);
-
-            var shiftDuration = record.Employee.ShiftDefinition?.ShiftDurationMinutes ?? 540;
-            record.OvertimeMinutes = Math.Max(0, record.WorkedMinutes - shiftDuration);
+            return ApiResponse<DailyAttendanceResponse>.Fail(lockReason ?? $"Payroll for {ym} is Approved or Paid and cannot be modified.");
         }
 
-        // Check if roster assignment exists for this date to align shift start & late minutes
-        var rosterAssignment = await _context.ShiftRosterAssignments
-            .FirstOrDefaultAsync(r => r.EmployeeId == record.EmployeeId && r.Date == record.Date);
+        var effectiveNotes = !string.IsNullOrWhiteSpace(request.ResolutionNotes)
+            ? request.ResolutionNotes.Trim()
+            : (request.Notes?.Trim() ?? string.Empty);
 
-        if (rosterAssignment != null && record.FirstPunchIn.HasValue)
+        bool hasInteractiveTimelinePayload =
+            (request.TimelinePunches != null && request.TimelinePunches.Count > 0) ||
+            (request.IntervalDecisions != null && request.IntervalDecisions.Count > 0) ||
+            request.MarkDayAbsent;
+
+        if (hasInteractiveTimelinePayload && string.IsNullOrWhiteSpace(effectiveNotes))
         {
-            var diff = (int)(record.FirstPunchIn.Value - rosterAssignment.ShiftStart).TotalMinutes;
-            record.LateMinutes = diff > 15 ? diff : 0;
-            if (rosterAssignment.IsOvernightShift)
+            return ApiResponse<DailyAttendanceResponse>.Fail("Resolution notes / reason are required when modifying the attendance timeline or absence intervals.");
+        }
+
+        var ctx = await BuildTimelineContextAsync(record, CancellationToken.None);
+        var utcNow = DateTime.UtcNow;
+
+        if (hasInteractiveTimelinePayload || request.MarkPresentWithStandardHours)
+        {
+            List<PunchTimelineItemDto> workingTimeline;
+            if (request.TimelinePunches != null && request.TimelinePunches.Count > 0)
+            {
+                workingTimeline = await EnrichWithOriginalRawMetadataAsync(request.TimelinePunches, record.EmployeeId, CancellationToken.None);
+            }
+            else
+            {
+                workingTimeline = await ResolveInitialTimelineAsync(record, ctx.Rules, CancellationToken.None);
+
+                // Apply fallback PunchIn/PunchOut edits if provided without full TimelinePunches array
+                var reqIn = request.CorrectedPunchIn ?? request.PunchInTime;
+                var reqOut = request.CorrectedPunchOut ?? request.PunchOutTime;
+                if (reqIn.HasValue || reqOut.HasValue)
+                {
+                    if (workingTimeline.Count == 1 && reqIn.HasValue && reqOut.HasValue)
+                    {
+                        var inDt = record.Date.ToDateTime(reqIn.Value);
+                        var outDt = reqOut.Value >= reqIn.Value
+                            ? record.Date.ToDateTime(reqOut.Value)
+                            : record.Date.AddDays(1).ToDateTime(reqOut.Value);
+                        workingTimeline =
+                        [
+                            workingTimeline[0] with { Timestamp = inDt, Direction = "IN", Source = workingTimeline[0].Timestamp == inDt ? workingTimeline[0].Source : "ManualEdit" },
+                            new PunchTimelineItemDto
+                            {
+                                EventId = $"manual-out-{Guid.NewGuid():N}",
+                                Timestamp = outDt,
+                                OriginalTimestamp = null,
+                                Direction = "OUT",
+                                Source = "ManualInsert",
+                                IsManuallyAdded = true,
+                                Note = effectiveNotes
+                            }
+                        ];
+                    }
+                }
+            }
+
+            var eval = AttendanceTimelineEvaluator.Evaluate(
+                record.Date,
+                ctx.ResolvedShift,
+                ctx.Rules,
+                workingTimeline,
+                isWeekend: record.IsWeekend,
+                isHoliday: record.IsHoliday,
+                isDay2PostNightGate: ctx.IsDay2PostNightGate,
+                hasManualTimelineOverride: true,
+                intervalDecisions: request.IntervalDecisions,
+                markPresentWithStandardHours: request.MarkPresentWithStandardHours,
+                markDayAbsent: request.MarkDayAbsent,
+                approveAsNightShift: request.ApproveAsNightShift ?? record.IsNightShift,
+                approveOvertime: request.ApproveOvertime ?? record.IsOvertimeApproved,
+                approvedMultiplier: request.ApprovedMultiplier,
+                hrReviewer: userId,
+                reviewedAt: utcNow);
+
+            if (!eval.IsValidSequence)
+            {
+                return ApiResponse<DailyAttendanceResponse>.Fail(eval.ValidationError ?? "Invalid punch timeline sequence.");
+            }
+
+            string oldSnapshot = $"Worked:{record.WorkedMinutes}m,Unauth:{record.UnauthorizedAbsenceMinutes}m,Ex:{record.ExceptionType ?? "None"}";
+
+            record.FirstPunchIn = eval.FirstPunchIn;
+            record.LastPunchOut = eval.LastPunchOut;
+            record.TotalPunches = eval.TotalPunches;
+            record.WorkedMinutes = eval.WorkedMinutes;
+            record.PaidBreakMinutes = eval.PaidBreakMinutes;
+            record.LateMinutes = eval.LateMinutes;
+            record.EarlyLeaveMinutes = eval.EarlyLeaveMinutes;
+            record.UnauthorizedAbsenceMinutes = eval.UnauthorizedAbsenceMinutes;
+            record.AuthorizedPaidAbsenceMinutes = eval.AuthorizedPaidAbsenceMinutes;
+            record.PayableMinutes = eval.PayableMinutes;
+            record.OvertimeMinutes = eval.OvertimeMinutes;
+            record.IsAbsent = eval.IsAbsent;
+            record.IsNightShift = eval.IsNightShift;
+            record.HasManualTimelineOverride = true;
+            record.PunchTimelineJson = AttendanceTimelineEvaluator.SerializeTimeline(eval.TimelinePunches);
+            record.MidShiftIntervalsJson = AttendanceTimelineEvaluator.SerializeIntervals(eval.MidShiftIntervals);
+
+            if (request.ApproveAsNightShift == true)
             {
                 record.IsNightShift = true;
-                record.ShiftPayMultiplier = rosterAssignment.PayMultiplier;
-            }
-        }
-
-        // Night shift & overtime approval logic
-        if (request.ApproveAsNightShift.HasValue)
-        {
-            record.IsNightShift = request.ApproveAsNightShift.Value;
-            if (request.ApproveAsNightShift.Value)
-            {
                 record.ShiftPayMultiplier = request.ApprovedMultiplier ?? 1.5m;
-                // Credit standard 14h (840m) if worked overnight
-                if (record.WorkedMinutes == 0) record.WorkedMinutes = 840;
+                if (record.WorkedMinutes == 0 && !request.MarkDayAbsent)
+                {
+                    record.WorkedMinutes = 840;
+                    record.PayableMinutes = 840;
+                }
+            }
+            else if (request.ApproveAsNightShift == false)
+            {
+                record.IsNightShift = false;
+            }
+
+            if (request.ApproveOvertime == false)
+            {
+                record.OvertimeMinutes = 0;
+                record.IsOvertimeApproved = false;
+            }
+            else if (request.ApproveOvertime == true || record.ShiftPayMultiplier != null)
+            {
+                record.IsOvertimeApproved = true;
+            }
+
+            // If HR left any interval PendingReview, keep HasException = true so payroll lock remains until decided
+            bool hasRemainingPendingIntervals = eval.MidShiftIntervals.Any(i => i.Status == "PendingReview");
+            record.IsBaseWageApproved = !request.MarkDayAbsent;
+            record.IsSinglePunchMissing = false;
+            record.HasException = hasRemainingPendingIntervals;
+            record.ExceptionType = hasRemainingPendingIntervals ? eval.ExceptionType : null;
+            record.IsResolved = !hasRemainingPendingIntervals;
+            record.ResolvedBy = userId;
+            record.ResolvedAt = utcNow;
+            record.ResolutionNotes = effectiveNotes;
+            record.UpdatedAt = utcNow;
+            record.UpdatedBy = userId;
+
+            var existingSummary = await _context.AttendanceSummaries
+                .FirstOrDefaultAsync(s => s.EmployeeId == record.EmployeeId && s.MonthYear == ym);
+            if (existingSummary != null)
+            {
+                _context.AttendanceSummaryAudits.Add(new AttendanceSummaryAudit
+                {
+                    Id = Guid.NewGuid(),
+                    SummaryId = existingSummary.Id,
+                    Action = "TIMELINE_RECONSTRUCTED",
+                    Field = $"Daily_{record.Date:yyyyMMdd}",
+                    OldValue = oldSnapshot,
+                    NewValue = $"Worked:{record.WorkedMinutes}m,PaidBreak:{record.PaidBreakMinutes}m,Unauth:{record.UnauthorizedAbsenceMinutes}m,AuthPaid:{record.AuthorizedPaidAbsenceMinutes}m,Payable:{record.PayableMinutes}m",
+                    UserId = userId,
+                    Reason = effectiveNotes,
+                    Timestamp = utcNow
+                });
             }
         }
-
-        if (request.ApproveOvertime.HasValue && !request.ApproveOvertime.Value)
+        else
         {
-            record.OvertimeMinutes = 0;
-            record.IsOvertimeApproved = false;
-        }
-        else if (request.ApproveOvertime == true || record.ShiftPayMultiplier != null)
-        {
-            record.IsOvertimeApproved = true;
-        }
+            // Legacy/quick resolution path (also accepts PunchInTime/PunchOutTime & Notes aliases)
+            var reqIn = request.CorrectedPunchIn ?? request.PunchInTime;
+            var reqOut = request.CorrectedPunchOut ?? request.PunchOutTime;
 
-        record.IsBaseWageApproved = true;
-        record.HasException = false;
-        record.IsSinglePunchMissing = false;
-        record.IsResolved = true;
-        record.ResolvedBy = userId;
-        record.ResolvedAt = DateTime.UtcNow;
-        record.ResolutionNotes = request.ResolutionNotes;
-        record.UpdatedAt = DateTime.UtcNow;
-        record.UpdatedBy = userId;
+            if (reqIn.HasValue)
+                record.FirstPunchIn = reqIn.Value;
+
+            if (reqOut.HasValue)
+                record.LastPunchOut = reqOut.Value;
+
+            if (record.FirstPunchIn.HasValue && record.LastPunchOut.HasValue)
+            {
+                var worked = (int)(record.LastPunchOut.Value.ToTimeSpan() - record.FirstPunchIn.Value.ToTimeSpan()).TotalMinutes;
+                if (worked < 0) worked += 1440;
+                record.WorkedMinutes = Math.Max(0, worked);
+
+                var shiftDuration = ctx.ResolvedShift.ShiftDurationMinutes > 0
+                    ? ctx.ResolvedShift.ShiftDurationMinutes
+                    : (record.Employee.ShiftDefinition?.ShiftDurationMinutes ?? 540);
+                record.OvertimeMinutes = Math.Max(0, record.WorkedMinutes - shiftDuration);
+                record.PayableMinutes = record.WorkedMinutes + record.PaidBreakMinutes + record.AuthorizedPaidAbsenceMinutes;
+
+                record.PunchTimelineJson = AttendanceTimelineEvaluator.SerializeTimeline([
+                    new PunchTimelineItemDto
+                    {
+                        EventId = "manual-in",
+                        Timestamp = record.Date.ToDateTime(record.FirstPunchIn.Value),
+                        Direction = "IN",
+                        Source = "ManualEdit",
+                        IsManuallyAdded = reqIn.HasValue
+                    },
+                    new PunchTimelineItemDto
+                    {
+                        EventId = "manual-out",
+                        Timestamp = record.LastPunchOut.Value >= record.FirstPunchIn.Value
+                            ? record.Date.ToDateTime(record.LastPunchOut.Value)
+                            : record.Date.AddDays(1).ToDateTime(record.LastPunchOut.Value),
+                        Direction = "OUT",
+                        Source = "ManualEdit",
+                        IsManuallyAdded = reqOut.HasValue
+                    }
+                ]);
+                record.TotalPunches = 2;
+            }
+
+            if (ctx.ResolvedShift.RosterAssignment != null && record.FirstPunchIn.HasValue)
+            {
+                var diff = (int)(record.FirstPunchIn.Value - ctx.ResolvedShift.RosterAssignment.ShiftStart).TotalMinutes;
+                record.LateMinutes = diff > 15 ? diff : 0;
+                if (ctx.ResolvedShift.RosterAssignment.IsOvernightShift)
+                {
+                    record.IsNightShift = true;
+                    record.ShiftPayMultiplier = ctx.ResolvedShift.RosterAssignment.PayMultiplier;
+                }
+            }
+
+            if (request.ApproveAsNightShift.HasValue)
+            {
+                record.IsNightShift = request.ApproveAsNightShift.Value;
+                if (request.ApproveAsNightShift.Value)
+                {
+                    record.ShiftPayMultiplier = request.ApprovedMultiplier ?? 1.5m;
+                    if (record.WorkedMinutes == 0)
+                    {
+                        record.WorkedMinutes = 840;
+                        record.PayableMinutes = 840;
+                    }
+                }
+            }
+
+            if (request.ApproveOvertime.HasValue && !request.ApproveOvertime.Value)
+            {
+                record.OvertimeMinutes = 0;
+                record.IsOvertimeApproved = false;
+            }
+            else if (request.ApproveOvertime == true || record.ShiftPayMultiplier != null)
+            {
+                record.IsOvertimeApproved = true;
+            }
+
+            record.HasManualTimelineOverride = true;
+            record.IsBaseWageApproved = true;
+            record.HasException = false;
+            record.IsSinglePunchMissing = false;
+            record.IsResolved = true;
+            record.ResolvedBy = userId;
+            record.ResolvedAt = utcNow;
+            record.ResolutionNotes = string.IsNullOrWhiteSpace(effectiveNotes) ? request.ResolutionNotes : effectiveNotes;
+            record.UpdatedAt = utcNow;
+            record.UpdatedBy = userId;
+        }
 
         await _context.SaveChangesAsync();
 
         // Immediately sync to monthly summary so numbers update on screen
-        await SyncToMonthlySummaryInternalAsync(record.Date.ToString("yyyy-MM"), userId, CancellationToken.None);
+        await SyncToMonthlySummaryInternalAsync(ym, userId, CancellationToken.None);
 
-        var response = new DailyAttendanceResponse
-        {
-            Id = record.Id,
-            EmployeeId = record.EmployeeId,
-            EmployeeCode = record.Employee.Code,
-            EmployeeName = record.Employee.FullName,
-            DepartmentName = record.Employee.Department?.Name,
-            ShiftName = record.Employee.ShiftDefinition?.Name ?? "Standard Shift",
-            Date = record.Date,
-            FirstPunchIn = record.FirstPunchIn,
-            LastPunchOut = record.LastPunchOut,
-            TotalPunches = record.TotalPunches,
-            LateMinutes = record.LateMinutes,
-            EarlyLeaveMinutes = record.EarlyLeaveMinutes,
-            WorkedMinutes = record.WorkedMinutes,
-            OvertimeMinutes = record.OvertimeMinutes,
-            IsNightShift = record.IsNightShift,
-            IsAbsent = record.IsAbsent,
-            IsWeekend = record.IsWeekend,
-            IsHoliday = record.IsHoliday,
-            IsExcusedPostNightRest = record.IsExcusedPostNightRest,
-            ShiftPayMultiplier = record.ShiftPayMultiplier,
-            IsBaseWageApproved = record.IsBaseWageApproved,
-            IsOvertimeApproved = record.IsOvertimeApproved,
-            PendingOvertimeMinutes = record.PendingOvertimeMinutes,
-            PendingPayMultiplier = record.PendingPayMultiplier,
-            HasException = record.HasException,
-            IsSinglePunchMissing = record.IsSinglePunchMissing,
-            ExceptionType = record.ExceptionType,
-            IsResolved = record.IsResolved,
-            ResolvedBy = record.ResolvedBy,
-            ResolvedAt = record.ResolvedAt,
-            ResolutionNotes = record.ResolutionNotes,
-            Source = record.Source
-        };
-
-        return ApiResponse<DailyAttendanceResponse>.Ok(response);
+        return ApiResponse<DailyAttendanceResponse>.Ok(MapDailyToResponse(record));
     }
 
     public async Task<ApiResponse<List<BulkResolvePreviewItem>>> GetBulkResolvePreviewAsync(
@@ -623,6 +921,27 @@ public sealed class BiometricAttendanceService : IBiometricAttendanceService
             return ApiResponse<int>.Fail("No matching attendance records found.");
         }
 
+        // Enforce payroll lock before resolving any exceptions
+        var monthYears = records.Select(r => r.Date.ToString("yyyy-MM")).Distinct().ToList();
+        var lockedRuns = await _context.PayrollRuns
+            .AsNoTracking()
+            .Where(r => monthYears.Contains(r.MonthYear) &&
+                        (r.Status == PayrollRunStatus.Approved || r.Status == PayrollRunStatus.Paid))
+            .Select(r => new { r.MonthYear, r.DepartmentCategory })
+            .ToListAsync(ct);
+
+        foreach (var rec in records)
+        {
+            var ym = rec.Date.ToString("yyyy-MM");
+            var cat = rec.Employee.Category;
+            if (lockedRuns.Any(r => r.MonthYear == ym &&
+                (string.IsNullOrEmpty(r.DepartmentCategory) ||
+                 string.Equals(r.DepartmentCategory, cat, StringComparison.OrdinalIgnoreCase))))
+            {
+                return ApiResponse<int>.Fail($"Cannot bulk-resolve attendance: payroll run for '{ym}' ({cat}) is Approved or Paid.");
+            }
+        }
+
         var dates = records.Select(r => r.Date).Distinct().ToList();
         var minDate = dates.Min();
         var maxDate = dates.Max();
@@ -733,6 +1052,7 @@ public sealed class BiometricAttendanceService : IBiometricAttendanceService
                 }
             }
 
+            record.PayableMinutes = record.WorkedMinutes + record.PaidBreakMinutes + record.AuthorizedPaidAbsenceMinutes;
             record.IsBaseWageApproved = request.ApproveBaseWage;
             record.HasException = false;
             record.IsSinglePunchMissing = false;
@@ -801,6 +1121,38 @@ public sealed class BiometricAttendanceService : IBiometricAttendanceService
 
         var targetEmpIds = activeEmployees.Select(e => e.Id).ToList();
 
+        // Check payroll lock before modifying any DailyAttendance records
+        var lockedRuns = await _context.PayrollRuns
+            .AsNoTracking()
+            .Where(r => r.MonthYear == monthYear &&
+                        (r.Status == PayrollRunStatus.Approved || r.Status == PayrollRunStatus.Paid))
+            .Select(r => r.DepartmentCategory)
+            .ToListAsync(ct);
+
+        if (lockedRuns.Any(c => string.IsNullOrEmpty(c)))
+        {
+            return ApiResponse<int>.Fail($"Cannot recalculate attendance: payroll run for '{monthYear}' is Approved or Paid.");
+        }
+
+        if (employeeId.HasValue)
+        {
+            var singleCategory = activeEmployees[0].Category;
+            if (lockedRuns.Any(c => string.Equals(c, singleCategory, StringComparison.OrdinalIgnoreCase)))
+            {
+                return ApiResponse<int>.Fail($"Cannot recalculate attendance: payroll run for '{monthYear}' ({singleCategory}) is Approved or Paid.");
+            }
+        }
+        else if (lockedRuns.Count > 0)
+        {
+            var lockedCats = lockedRuns.Where(c => !string.IsNullOrEmpty(c)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            activeEmployees = activeEmployees.Where(e => !lockedCats.Contains(e.Category)).ToList();
+            targetEmpIds = activeEmployees.Select(e => e.Id).ToList();
+            if (targetEmpIds.Count == 0)
+            {
+                return ApiResponse<int>.Fail($"Cannot recalculate attendance: all active categories for '{monthYear}' are locked by Approved or Paid payroll runs.");
+            }
+        }
+
         // 2. Fetch raw punch logs in the date range
         var rawLogs = await _context.RawPunchLogs
             .Where(p => p.EmployeeId.HasValue && targetEmpIds.Contains(p.EmployeeId.Value) &&
@@ -868,16 +1220,10 @@ public sealed class BiometricAttendanceService : IBiometricAttendanceService
         {
             if (existingDailies.TryGetValue((daily.EmployeeId, daily.Date), out var existing))
             {
-                if (existing.Source == "MANUAL" || existing.IsResolved)
+                if (existing.Source == "MANUAL" || existing.IsResolved || existing.HasManualTimelineOverride)
                 {
-                    // Preserve supervisor's manual punch corrections & manual records, but update schedule-derived metrics
-                    existing.LateMinutes = daily.LateMinutes;
-                    existing.EarlyLeaveMinutes = daily.EarlyLeaveMinutes;
-                    existing.ShiftPayMultiplier = daily.ShiftPayMultiplier ?? existing.ShiftPayMultiplier;
-                    existing.IsNightShift = daily.IsNightShift || existing.IsNightShift;
-                    existing.IsExcusedPostNightRest = daily.IsExcusedPostNightRest;
-                    existing.UpdatedAt = DateTime.UtcNow;
-                    existing.UpdatedBy = userId ?? "system";
+                    // Preserve supervisor's manual punch corrections, timeline reconstructions, & manual records
+                    continue;
                 }
                 else
                 {
@@ -887,6 +1233,10 @@ public sealed class BiometricAttendanceService : IBiometricAttendanceService
                     existing.LateMinutes = daily.LateMinutes;
                     existing.EarlyLeaveMinutes = daily.EarlyLeaveMinutes;
                     existing.WorkedMinutes = daily.WorkedMinutes;
+                    existing.PaidBreakMinutes = daily.PaidBreakMinutes;
+                    existing.UnauthorizedAbsenceMinutes = daily.UnauthorizedAbsenceMinutes;
+                    existing.AuthorizedPaidAbsenceMinutes = daily.AuthorizedPaidAbsenceMinutes;
+                    existing.PayableMinutes = daily.PayableMinutes;
                     existing.OvertimeMinutes = daily.OvertimeMinutes;
                     existing.IsNightShift = daily.IsNightShift;
                     existing.IsAbsent = daily.IsAbsent;
@@ -902,6 +1252,9 @@ public sealed class BiometricAttendanceService : IBiometricAttendanceService
                     existing.IsSinglePunchMissing = daily.IsSinglePunchMissing;
                     existing.ExceptionType = daily.ExceptionType;
                     existing.ResolutionNotes = daily.ResolutionNotes;
+                    existing.PunchTimelineJson = daily.PunchTimelineJson;
+                    existing.MidShiftIntervalsJson = daily.MidShiftIntervalsJson;
+                    existing.HasManualTimelineOverride = daily.HasManualTimelineOverride;
                     existing.UpdatedAt = DateTime.UtcNow;
                     existing.UpdatedBy = userId ?? "system";
                 }
@@ -930,13 +1283,17 @@ public sealed class BiometricAttendanceService : IBiometricAttendanceService
             return ApiResponse<int>.Fail("Invalid monthYear format. Use YYYY-MM.");
         }
 
-        // Check payroll lock
-        var isLocked = await _context.PayrollRuns
-            .AnyAsync(r => r.MonthYear == monthYear && (r.Status == NextGenBytes.ERP.Domain.Payroll.Enums.PayrollRunStatus.Approved || r.Status == NextGenBytes.ERP.Domain.Payroll.Enums.PayrollRunStatus.Paid), ct);
-        if (isLocked)
+        // Check payroll lock (respecting category scope)
+        var lockedRuns = await _context.PayrollRuns
+            .AsNoTracking()
+            .Where(r => r.MonthYear == monthYear && (r.Status == PayrollRunStatus.Approved || r.Status == PayrollRunStatus.Paid))
+            .Select(r => r.DepartmentCategory)
+            .ToListAsync(ct);
+        if (lockedRuns.Any(c => string.IsNullOrEmpty(c)))
         {
             return ApiResponse<int>.Ok(0, $"Monthly attendance summary synchronization skipped for {monthYear} because payroll is approved/finalized for this period.");
         }
+        var lockedCategories = lockedRuns.Where(c => !string.IsNullOrEmpty(c)).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         var start = DateOnly.FromDateTime(date);
         var end = start.AddMonths(1).AddDays(-1);
@@ -985,6 +1342,11 @@ public sealed class BiometricAttendanceService : IBiometricAttendanceService
 
         foreach (var emp in activeEmployees)
         {
+            if (lockedCategories.Contains(emp.Category))
+            {
+                continue;
+            }
+
             var activeContract = emp.Contracts.FirstOrDefault(c => c.IsActive);
             var defaultNightMins = activeContract?.NightShiftMinutes ?? 840;
 
@@ -995,6 +1357,9 @@ public sealed class BiometricAttendanceService : IBiometricAttendanceService
             int holidayDays = 0;
             int lateMinutes = 0;
             int overtimeMinutes = 0;
+            int unauthorizedAbsenceMinutes = 0;
+            int authorizedPaidAbsenceMinutes = 0;
+            int totalPayableMinutes = 0;
             int nightShiftsCount = 0;
             int nightShiftMinutes = 0;
             int totalPendingOtMins = 0;
@@ -1057,8 +1422,14 @@ public sealed class BiometricAttendanceService : IBiometricAttendanceService
                     }
                 }
 
-                lateMinutes = empDailies.Sum(d => d.LateMinutes);
-                overtimeMinutes = empDailies.Sum(d => d.OvertimeMinutes);
+                lateMinutes = empDailies.Where(d => !d.IsAbsent).Sum(d => d.LateMinutes);
+                overtimeMinutes = empDailies.Where(d => !d.IsAbsent).Sum(d => d.OvertimeMinutes);
+                unauthorizedAbsenceMinutes = empDailies.Where(d => !d.IsAbsent).Sum(d => d.UnauthorizedAbsenceMinutes);
+                authorizedPaidAbsenceMinutes = empDailies.Where(d => !d.IsAbsent).Sum(d => d.AuthorizedPaidAbsenceMinutes);
+                totalPayableMinutes = empDailies.Where(d => !d.IsAbsent)
+                    .Sum(d => d.PayableMinutes > 0
+                        ? d.PayableMinutes
+                        : d.WorkedMinutes + d.PaidBreakMinutes + d.AuthorizedPaidAbsenceMinutes);
 
                 // Only night shifts with approved multiplier count towards active NightShiftMinutes
                 nightShiftsCount = empDailies.Count(d => d.IsNightShift && (d.ShiftPayMultiplier != null || d.IsResolved || d.IsOvertimeApproved));
@@ -1110,6 +1481,9 @@ public sealed class BiometricAttendanceService : IBiometricAttendanceService
                 ["TotalPayableDays"] = payableDays,
                 ["TotalCalendarDays"] = totalCalendarDays,
                 ["LateMinutes"] = lateMinutes,
+                ["UnauthorizedAbsenceMinutes"] = unauthorizedAbsenceMinutes,
+                ["AuthorizedPaidAbsenceMinutes"] = authorizedPaidAbsenceMinutes,
+                ["TotalPayableMinutes"] = totalPayableMinutes,
                 ["OvertimeHours"] = Math.Round((decimal)overtimeMinutes / 60m, 2),
                 ["OvertimeMinutes"] = overtimeMinutes,
                 ["NightShiftsCount"] = nightShiftsCount,
@@ -1134,6 +1508,9 @@ public sealed class BiometricAttendanceService : IBiometricAttendanceService
                     TotalPayableDays = payableDays,
                     TotalCalendarDays = totalCalendarDays,
                     LateMinutes = lateMinutes,
+                    UnauthorizedAbsenceMinutes = unauthorizedAbsenceMinutes,
+                    AuthorizedPaidAbsenceMinutes = authorizedPaidAbsenceMinutes,
+                    TotalPayableMinutes = totalPayableMinutes,
                     OvertimeMinutes = overtimeMinutes,
                     OvertimeHours = Math.Round((decimal)overtimeMinutes / 60m, 2),
                     NightShiftsCount = nightShiftsCount,
@@ -1173,6 +1550,12 @@ public sealed class BiometricAttendanceService : IBiometricAttendanceService
                 if (!overriddenFields.Contains(nameof(summary.LateMinutes)) && !overriddenFields.Contains("LateMinutes"))
                     summary.LateMinutes = lateMinutes;
 
+                if (!overriddenFields.Contains(nameof(summary.UnauthorizedAbsenceMinutes)) && !overriddenFields.Contains("UnauthorizedAbsenceMinutes"))
+                    summary.UnauthorizedAbsenceMinutes = unauthorizedAbsenceMinutes;
+
+                summary.AuthorizedPaidAbsenceMinutes = authorizedPaidAbsenceMinutes;
+                summary.TotalPayableMinutes = totalPayableMinutes;
+
                 if (!protectOvertime)
                 {
                     summary.OvertimeMinutes = overtimeMinutes;
@@ -1207,4 +1590,262 @@ public sealed class BiometricAttendanceService : IBiometricAttendanceService
 
         return ApiResponse<int>.Ok(updatedCount);
     }
+
+    private sealed record TimelineContext(
+        AttendanceRulesDto Rules,
+        ShiftPairingEngine.ResolvedShift ResolvedShift,
+        bool IsDay2PostNightGate,
+        List<RawPunchLog> RawPunches,
+        decimal MinuteRate);
+
+    private async Task<TimelineContext> BuildTimelineContextAsync(DailyAttendance record, CancellationToken ct)
+    {
+        var rules = await _rulesProvider.GetRulesAsync(ct);
+        var shifts = await _context.ShiftDefinitions
+            .AsNoTracking()
+            .Where(s => s.IsActive)
+            .ToListAsync(ct);
+
+        var roster = await _context.ShiftRosterAssignments
+            .AsNoTracking()
+            .Where(r => r.EmployeeId == record.EmployeeId && r.Date == record.Date)
+            .ToListAsync(ct);
+        var rosterDict = roster.ToDictionary(r => (r.EmployeeId, r.Date));
+
+        var resolvedShift = ShiftPairingEngine.ResolveShift(record.Employee, record.Date, rosterDict, shifts, rules);
+
+        var prevDate = record.Date.AddDays(-1);
+        var prevDaily = await _context.DailyAttendances
+            .AsNoTracking()
+            .FirstOrDefaultAsync(d => d.EmployeeId == record.EmployeeId && d.Date == prevDate, ct);
+        bool isDay2PostNightGate = !resolvedShift.IsRoster && prevDaily != null &&
+            ((prevDaily.WorkedMinutes >= 690) ||
+             (prevDaily.IsNightShift && prevDaily.WorkedMinutes >= 600));
+
+        var dayStart = record.Date.ToDateTime(TimeOnly.MinValue);
+        var dayEnd = record.Date.AddDays(1).ToDateTime(rules.MorningCutoffTime.AddMinutes(resolvedShift.MaxOvertimeMarginMinutes));
+
+        var allRaw = await _context.RawPunchLogs
+            .AsNoTracking()
+            .Where(r => r.EmployeeId == record.EmployeeId &&
+                        r.PunchTimestamp >= dayStart &&
+                        r.PunchTimestamp <= dayEnd)
+            .OrderBy(r => r.PunchTimestamp)
+            .ToListAsync(ct);
+
+        var persistedIds = AttendanceTimelineEvaluator.DeserializeTimeline(record.PunchTimelineJson)
+            .Where(t => t.RawPunchLogId.HasValue)
+            .Select(t => t.RawPunchLogId!.Value)
+            .ToHashSet();
+
+        var filteredRaw = allRaw
+            .Where(r => persistedIds.Contains(r.Id) ||
+                        DateOnly.FromDateTime(r.PunchTimestamp) == record.Date ||
+                        record.IsNightShift ||
+                        resolvedShift.IsOvernightShift)
+            .ToList();
+
+        var recordDateStart = record.Date.ToDateTime(TimeOnly.MinValue);
+        var recordDateEnd = record.Date.ToDateTime(TimeOnly.MaxValue);
+        var contract = await _context.EmployeeContracts
+            .AsNoTracking()
+            .Where(c => c.EmployeeId == record.EmployeeId &&
+                        c.EffectiveFrom <= recordDateEnd &&
+                        (c.EffectiveTo == null || c.EffectiveTo >= recordDateStart))
+            .OrderByDescending(c => c.EffectiveFrom)
+            .FirstOrDefaultAsync(ct)
+            ?? await _context.EmployeeContracts
+                .AsNoTracking()
+                .Where(c => c.EmployeeId == record.EmployeeId && c.IsActive)
+                .FirstOrDefaultAsync(ct);
+
+        int daysInMonth = DateTime.DaysInMonth(record.Date.Year, record.Date.Month);
+        decimal shiftHours = contract != null && contract.DailyShiftHours > 0
+            ? contract.DailyShiftHours
+            : (resolvedShift.ShiftDurationMinutes > 0 ? resolvedShift.ShiftDurationMinutes / 60m : 9m);
+        decimal minuteRate = contract != null && shiftHours > 0 && daysInMonth > 0
+            ? contract.BasicRate / (daysInMonth * shiftHours * 60m)
+            : 0m;
+
+        return new TimelineContext(rules, resolvedShift, isDay2PostNightGate, filteredRaw, minuteRate);
+    }
+
+    private async Task<List<PunchTimelineItemDto>> ResolveInitialTimelineAsync(
+        DailyAttendance record,
+        AttendanceRulesDto rules,
+        CancellationToken ct)
+    {
+        var existing = AttendanceTimelineEvaluator.DeserializeTimeline(record.PunchTimelineJson);
+        if (existing.Count > 0)
+            return existing.OrderBy(t => t.Timestamp).ToList();
+
+        var dayStart = record.Date.ToDateTime(TimeOnly.MinValue);
+        var dayEnd = record.Date.AddDays(1).ToDateTime(rules.MorningCutoffTime.AddMinutes(360));
+        var raw = await _context.RawPunchLogs
+            .AsNoTracking()
+            .Where(r => r.EmployeeId == record.EmployeeId &&
+                        !r.IsDuplicateFiltered &&
+                        r.PunchTimestamp >= dayStart &&
+                        r.PunchTimestamp <= dayEnd &&
+                        (DateOnly.FromDateTime(r.PunchTimestamp) == record.Date || record.IsNightShift))
+            .OrderBy(r => r.PunchTimestamp)
+            .ToListAsync(ct);
+
+        if (raw.Count > 0)
+        {
+            return AttendanceTimelineEvaluator.BuildInitialTimeline(raw);
+        }
+
+        // Legacy fallback from FirstPunchIn / LastPunchOut
+        var list = new List<PunchTimelineItemDto>();
+        if (record.FirstPunchIn.HasValue)
+        {
+            list.Add(new PunchTimelineItemDto
+            {
+                EventId = "legacy-in",
+                Timestamp = record.Date.ToDateTime(record.FirstPunchIn.Value),
+                OriginalTimestamp = record.Date.ToDateTime(record.FirstPunchIn.Value),
+                Direction = "IN",
+                OriginalDirection = "IN",
+                Source = record.Source == "MANUAL" ? "ManualInsert" : "Biometric"
+            });
+        }
+        if (record.LastPunchOut.HasValue)
+        {
+            var outDt = record.FirstPunchIn.HasValue && record.LastPunchOut.Value < record.FirstPunchIn.Value
+                ? record.Date.AddDays(1).ToDateTime(record.LastPunchOut.Value)
+                : record.Date.ToDateTime(record.LastPunchOut.Value);
+            list.Add(new PunchTimelineItemDto
+            {
+                EventId = "legacy-out",
+                Timestamp = outDt,
+                OriginalTimestamp = outDt,
+                Direction = "OUT",
+                OriginalDirection = "OUT",
+                Source = record.Source == "MANUAL" ? "ManualInsert" : "Biometric"
+            });
+        }
+        return list;
+    }
+
+    private async Task<List<PunchTimelineItemDto>> EnrichWithOriginalRawMetadataAsync(
+        List<PunchTimelineItemDto> items,
+        Guid employeeId,
+        CancellationToken ct)
+    {
+        var rawIds = items
+            .Where(i => i.RawPunchLogId.HasValue)
+            .Select(i => i.RawPunchLogId!.Value)
+            .Distinct()
+            .ToList();
+
+        var rawMap = rawIds.Count > 0
+            ? await _context.RawPunchLogs
+                .AsNoTracking()
+                .Where(r => r.EmployeeId == employeeId && rawIds.Contains(r.Id))
+                .ToDictionaryAsync(r => r.Id, ct)
+            : new Dictionary<Guid, RawPunchLog>();
+
+        return items.Select((item, idx) =>
+        {
+            var eventId = string.IsNullOrWhiteSpace(item.EventId) ? $"tl-{idx}-{Guid.NewGuid():N}" : item.EventId;
+            if (item.RawPunchLogId.HasValue && rawMap.TryGetValue(item.RawPunchLogId.Value, out var raw))
+            {
+                bool tsEdited = item.Timestamp != raw.PunchTimestamp;
+                return item with
+                {
+                    EventId = eventId,
+                    OriginalTimestamp = raw.PunchTimestamp,
+                    Source = tsEdited ? "ManualEdit" : (string.IsNullOrWhiteSpace(item.Source) ? "Biometric" : item.Source),
+                    IsManuallyAdded = false
+                };
+            }
+
+            return item with
+            {
+                EventId = eventId,
+                Source = item.IsManuallyAdded ? "ManualInsert" : (string.IsNullOrWhiteSpace(item.Source) ? "ManualInsert" : item.Source),
+                IsManuallyAdded = true
+            };
+        }).ToList();
+    }
+
+    private async Task<(bool IsLocked, string? Reason)> CheckPayrollLockAsync(
+        string monthYear,
+        string? employeeCategory,
+        CancellationToken ct)
+    {
+        var lockedRun = await _context.PayrollRuns
+            .AsNoTracking()
+            .Where(r => r.MonthYear == monthYear &&
+                        (r.Status == PayrollRunStatus.Approved || r.Status == PayrollRunStatus.Paid) &&
+                        (r.DepartmentCategory == null || r.DepartmentCategory == "" || r.DepartmentCategory == employeeCategory))
+            .Select(r => new { r.Status, r.DepartmentCategory })
+            .FirstOrDefaultAsync(ct);
+
+        if (lockedRun == null)
+            return (false, null);
+
+        var scope = string.IsNullOrEmpty(lockedRun.DepartmentCategory) ? "All Categories" : lockedRun.DepartmentCategory;
+        return (true, $"Payroll for {monthYear} ({scope}) is {lockedRun.Status} and locked against attendance edits.");
+    }
+
+    private static DailyAttendanceResponse MapDailyToResponse(DailyAttendance d) => new()
+    {
+        Id = d.Id,
+        EmployeeId = d.EmployeeId,
+        EmployeeCode = d.Employee.Code,
+        EmployeeName = d.Employee.FullName,
+        DepartmentName = d.Employee.Department?.Name,
+        ShiftName = d.Employee.ShiftDefinition?.Name ?? "Standard Shift",
+        Date = d.Date,
+        FirstPunchIn = d.FirstPunchIn,
+        LastPunchOut = d.LastPunchOut,
+        TotalPunches = d.TotalPunches,
+        LateMinutes = d.LateMinutes,
+        EarlyLeaveMinutes = d.EarlyLeaveMinutes,
+        WorkedMinutes = d.WorkedMinutes,
+        PaidBreakMinutes = d.PaidBreakMinutes,
+        UnauthorizedAbsenceMinutes = d.UnauthorizedAbsenceMinutes,
+        AuthorizedPaidAbsenceMinutes = d.AuthorizedPaidAbsenceMinutes,
+        PayableMinutes = d.PayableMinutes,
+        OvertimeMinutes = d.OvertimeMinutes,
+        IsNightShift = d.IsNightShift,
+        IsAbsent = d.IsAbsent,
+        IsWeekend = d.IsWeekend,
+        IsHoliday = d.IsHoliday,
+        IsExcusedPostNightRest = d.IsExcusedPostNightRest,
+        ShiftPayMultiplier = d.ShiftPayMultiplier,
+        IsBaseWageApproved = d.IsBaseWageApproved,
+        IsOvertimeApproved = d.IsOvertimeApproved,
+        PendingOvertimeMinutes = d.PendingOvertimeMinutes,
+        PendingPayMultiplier = d.PendingPayMultiplier,
+        HasException = d.HasException,
+        IsSinglePunchMissing = d.IsSinglePunchMissing,
+        ExceptionType = d.ExceptionType,
+        IsResolved = d.IsResolved,
+        ResolvedBy = d.ResolvedBy,
+        ResolvedAt = d.ResolvedAt,
+        ResolutionNotes = d.ResolutionNotes,
+        HasManualTimelineOverride = d.HasManualTimelineOverride,
+        TimelinePunches = AttendanceTimelineEvaluator.DeserializeTimeline(d.PunchTimelineJson),
+        MidShiftIntervals = AttendanceTimelineEvaluator.DeserializeIntervals(d.MidShiftIntervalsJson),
+        Source = d.Source
+    };
+
+    private static string FormatExceptionDescription(DailyAttendance d) => d.ExceptionType switch
+    {
+        "MISSING_CHECKOUT" => "Employee checked in without a recorded check-out scan.",
+        "MISSING_CHECKIN" => "Employee checked out without a recorded check-in scan.",
+        "ODD_PUNCH_SEQUENCE" => $"Odd biometric punch count ({d.TotalPunches} scans) — requires HR timeline verification.",
+        "AMBIGUOUS_PUNCH_SEQUENCE" => "Short/mismatched punch pair detected (< min work session) — possible missed punch or double tap.",
+        "MID_SHIFT_EXIT_REVIEW" => d.ResolutionNotes ?? "Mid-shift or break-overrun exit outside scheduled break requires HR review.",
+        "EARLY_LEAVE_REVIEW" => d.ResolutionNotes ?? "Early departure prior to shift end requires HR review.",
+        "UNSCHEDULED_NIGHT_SHIFT" => d.ResolutionNotes ?? "Overnight work recorded without duty roster assignment.",
+        "SHIFT_MISMATCH" => d.ResolutionNotes ?? "Punches do not match scheduled shift hours.",
+        "EXTRA_HOURS_OVERTIME" => d.ResolutionNotes ?? "Extra overtime hours pending supervisor sign-off.",
+        _ => d.IsSinglePunchMissing
+            ? "Single punch recorded. Missing punch time requires HR completion."
+            : (d.ResolutionNotes ?? "Punch exception detected.")
+    };
 }

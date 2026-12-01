@@ -276,6 +276,7 @@ public sealed class AttendanceService : IAttendanceService
                         ["DaysPresent"] = existing.DaysPresent,
                         ["AbsentDays"] = existing.AbsentDays,
                         ["LateMinutes"] = existing.LateMinutes,
+                        ["UnauthorizedAbsenceMinutes"] = existing.UnauthorizedAbsenceMinutes,
                         ["OvertimeHours"] = existing.OvertimeHours,
                         ["OvertimeMinutes"] = existing.OvertimeMinutes,
                         ["NightShiftsCount"] = existing.NightShiftsCount,
@@ -337,6 +338,24 @@ public sealed class AttendanceService : IAttendanceService
                         Field = nameof(existing.LateMinutes),
                         OldValue = existing.LateMinutes.ToString(),
                         NewValue = item.LateMinutes.ToString(),
+                        UserId = userId,
+                        Reason = reason,
+                        Timestamp = now
+                    });
+                }
+
+                if (item.UnauthorizedAbsenceMinutes.HasValue && item.UnauthorizedAbsenceMinutes.Value >= 0 &&
+                    existing.UnauthorizedAbsenceMinutes != item.UnauthorizedAbsenceMinutes.Value)
+                {
+                    newFields.Add(nameof(existing.UnauthorizedAbsenceMinutes));
+                    _context.AttendanceSummaryAudits.Add(new AttendanceSummaryAudit
+                    {
+                        Id = Guid.NewGuid(),
+                        SummaryId = existing.Id,
+                        Action = "OVERRIDE",
+                        Field = nameof(existing.UnauthorizedAbsenceMinutes),
+                        OldValue = existing.UnauthorizedAbsenceMinutes.ToString(),
+                        NewValue = item.UnauthorizedAbsenceMinutes.Value.ToString(),
                         UserId = userId,
                         Reason = reason,
                         Timestamp = now
@@ -424,6 +443,12 @@ public sealed class AttendanceService : IAttendanceService
                     ? effectiveDaysPresent
                     : Math.Max(0m, (decimal)(daysInMonth - item.AbsentDays));
                 existing.LateMinutes = item.LateMinutes;
+                if (item.UnauthorizedAbsenceMinutes.HasValue && item.UnauthorizedAbsenceMinutes.Value >= 0)
+                    existing.UnauthorizedAbsenceMinutes = item.UnauthorizedAbsenceMinutes.Value;
+                if (item.AuthorizedPaidAbsenceMinutes.HasValue && item.AuthorizedPaidAbsenceMinutes.Value >= 0)
+                    existing.AuthorizedPaidAbsenceMinutes = item.AuthorizedPaidAbsenceMinutes.Value;
+                if (item.TotalPayableMinutes.HasValue && item.TotalPayableMinutes.Value >= 0)
+                    existing.TotalPayableMinutes = item.TotalPayableMinutes.Value;
                 existing.OvertimeHours = otHours;
                 existing.OvertimeMinutes = otMinutes;
                 existing.NightShiftsCount = item.NightShiftsCount;
@@ -456,6 +481,9 @@ public sealed class AttendanceService : IAttendanceService
                         ? effectiveDaysPresent
                         : Math.Max(0m, (decimal)(daysInMonth - item.AbsentDays)),
                     LateMinutes = item.LateMinutes,
+                    UnauthorizedAbsenceMinutes = Math.Max(0, item.UnauthorizedAbsenceMinutes ?? 0),
+                    AuthorizedPaidAbsenceMinutes = Math.Max(0, item.AuthorizedPaidAbsenceMinutes ?? 0),
+                    TotalPayableMinutes = Math.Max(0, item.TotalPayableMinutes ?? 0),
                     OvertimeHours = otHours,
                     OvertimeMinutes = otMinutes,
                     NightShiftsCount = item.NightShiftsCount,
@@ -616,6 +644,28 @@ public sealed class AttendanceService : IAttendanceService
                         Field = nameof(summary.LateMinutes),
                         OldValue = oldVal,
                         NewValue = summary.LateMinutes.ToString(),
+                        UserId = userId,
+                        Reason = "Reverted to latest biometric calculation",
+                        Timestamp = now
+                    });
+                }
+            }
+            else if (string.Equals(fieldName, nameof(summary.UnauthorizedAbsenceMinutes), StringComparison.OrdinalIgnoreCase))
+            {
+                if (root.TryGetProperty("UnauthorizedAbsenceMinutes", out var prop))
+                {
+                    var oldVal = summary.UnauthorizedAbsenceMinutes.ToString();
+                    summary.UnauthorizedAbsenceMinutes = prop.GetInt32();
+                    currentFields.Remove(nameof(summary.UnauthorizedAbsenceMinutes));
+                    currentFields.Remove("UnauthorizedAbsenceMinutes");
+                    _context.AttendanceSummaryAudits.Add(new AttendanceSummaryAudit
+                    {
+                        Id = Guid.NewGuid(),
+                        SummaryId = summary.Id,
+                        Action = "REVERT",
+                        Field = nameof(summary.UnauthorizedAbsenceMinutes),
+                        OldValue = oldVal,
+                        NewValue = summary.UnauthorizedAbsenceMinutes.ToString(),
                         UserId = userId,
                         Reason = "Reverted to latest biometric calculation",
                         Timestamp = now
@@ -846,7 +896,12 @@ public sealed class AttendanceService : IAttendanceService
                 LateMinutes = lateMins,
                 EarlyLeaveMinutes = 0,
                 WorkedMinutes = workedMins,
+                PaidBreakMinutes = request.PaidBreakMinutes,
+                UnauthorizedAbsenceMinutes = request.UnauthorizedAbsenceMinutes,
+                AuthorizedPaidAbsenceMinutes = request.AuthorizedPaidAbsenceMinutes,
+                PayableMinutes = request.PayableMinutes ?? Math.Max(0, workedMins + request.PaidBreakMinutes + request.AuthorizedPaidAbsenceMinutes),
                 OvertimeMinutes = 0,
+                HasManualTimelineOverride = true,
                 IsNightShift = false,
                 IsAbsent = false,
                 IsWeekend = false,
@@ -873,6 +928,11 @@ public sealed class AttendanceService : IAttendanceService
             daily.TotalPunches = (daily.FirstPunchIn.HasValue ? 1 : 0) + (daily.LastPunchOut.HasValue ? 1 : 0);
             daily.WorkedMinutes = workedMins;
             daily.LateMinutes = lateMins;
+            daily.PaidBreakMinutes = request.PaidBreakMinutes;
+            daily.UnauthorizedAbsenceMinutes = request.UnauthorizedAbsenceMinutes;
+            daily.AuthorizedPaidAbsenceMinutes = request.AuthorizedPaidAbsenceMinutes;
+            daily.PayableMinutes = request.PayableMinutes ?? Math.Max(0, workedMins + request.PaidBreakMinutes + request.AuthorizedPaidAbsenceMinutes);
+            daily.HasManualTimelineOverride = true;
             daily.IsAbsent = false;
             daily.HasException = false;
             daily.IsSinglePunchMissing = false;
@@ -911,7 +971,14 @@ public sealed class AttendanceService : IAttendanceService
             LateMinutes = daily.LateMinutes,
             EarlyLeaveMinutes = daily.EarlyLeaveMinutes,
             WorkedMinutes = daily.WorkedMinutes,
+            PaidBreakMinutes = daily.PaidBreakMinutes,
+            UnauthorizedAbsenceMinutes = daily.UnauthorizedAbsenceMinutes,
+            AuthorizedPaidAbsenceMinutes = daily.AuthorizedPaidAbsenceMinutes,
+            PayableMinutes = daily.PayableMinutes,
             OvertimeMinutes = daily.OvertimeMinutes,
+            HasManualTimelineOverride = daily.HasManualTimelineOverride,
+            TimelinePunches = AttendanceTimelineEvaluator.DeserializeTimeline(daily.PunchTimelineJson),
+            MidShiftIntervals = AttendanceTimelineEvaluator.DeserializeIntervals(daily.MidShiftIntervalsJson),
             IsNightShift = daily.IsNightShift,
             IsAbsent = daily.IsAbsent,
             IsWeekend = daily.IsWeekend,

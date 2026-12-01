@@ -108,6 +108,41 @@ public sealed class BiometricAttendanceController : ControllerBase
         return Ok(result);
     }
 
+    [HttpGet("daily/{id:guid}/timeline")]
+    [RequirePermission("Payroll.View")]
+    [EndpointSummary("Get raw biometric punches, editable timeline sequence, mid-shift intervals, and rate impact")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<IActionResult> GetDailyTimeline(
+        Guid id,
+        CancellationToken ct = default)
+    {
+        var result = await _biometricAttendanceService.GetDailyTimelineAsync(id, ct);
+        if (!result.Success)
+            return NotFound(result);
+
+        return Ok(result);
+    }
+
+    [HttpPost("daily/{id:guid}/timeline/preview")]
+    [RequirePermission("Attendance.Override")]
+    [EndpointSummary("Preview recalculated worked hours, paid breaks, and deduction impact for timeline edits without saving")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<IActionResult> PreviewDailyTimeline(
+        Guid id,
+        [FromBody] TimelinePreviewRequest request,
+        CancellationToken ct = default)
+    {
+        var result = await _biometricAttendanceService.PreviewTimelineAsync(id, request, ct);
+        if (!result.Success)
+            return BadRequest(result);
+
+        return Ok(result);
+    }
+
     [HttpGet("exceptions/bulk-preview")]
     [RequirePermission("Payroll.View")]
     [EndpointSummary("Preview bulk resolution of single punch exceptions with suggested shift end times")]

@@ -34,6 +34,24 @@ public sealed class ZkRealtimeIngestionService : IZkRealtimeIngestionService
         if (punches.Count == 0)
             return 0;
 
+        var rules = await _rulesProvider.GetRulesAsync(ct);
+        if (rules.LivePollCurrentMonthOnly)
+        {
+            var now = DateTime.Now;
+            var lookbackCutoff = new DateTime(now.Year, now.Month, 1).AddDays(-Math.Max(0, rules.LivePollLookbackDays));
+            var workingList = punches.Where(p => p.Timestamp >= lookbackCutoff).ToList();
+            int droppedOld = punches.Count - workingList.Count;
+            if (droppedOld > 0)
+            {
+                _logger.LogInformation(
+                    "Live poll month filter ({Device}): skipped {Dropped} historical punch(es) older than {Cutoff:yyyy-MM-dd HH:mm}.",
+                    deviceName, droppedOld, lookbackCutoff);
+            }
+            punches = workingList;
+            if (punches.Count == 0)
+                return 0;
+        }
+
         // 1. Deduplication check against existing RawPunchLogs
         var minTs = punches.Min(p => p.Timestamp);
         var maxTs = punches.Max(p => p.Timestamp);
@@ -83,7 +101,7 @@ public sealed class ZkRealtimeIngestionService : IZkRealtimeIngestionService
 
         var shifts = await _context.ShiftDefinitions.ToListAsync(ct);
         var holidays = await _context.CompanyCalendarHolidays.ToListAsync(ct);
-        var rules = await _rulesProvider.GetRulesAsync(ct);
+        // Rules already fetched at start of IngestPunchesAsync
 
         var batchId = $"REALTIME_{DateTime.UtcNow:yyyyMMddHHmmss}";
         var newRawLogs = new List<RawPunchLog>();
@@ -282,13 +300,29 @@ public sealed class ZkRealtimeIngestionService : IZkRealtimeIngestionService
             rosterAssignments,
             rules);
 
+        var lockedRuns = await _context.PayrollRuns
+            .AsNoTracking()
+            .Where(r => r.Status == NextGenBytes.ERP.Domain.Payroll.Enums.PayrollRunStatus.Approved
+                     || r.Status == NextGenBytes.ERP.Domain.Payroll.Enums.PayrollRunStatus.Paid)
+            .Select(r => new { r.MonthYear, r.DepartmentCategory })
+            .ToListAsync(ct);
+        var empCategoryById = targetEmpList.ToDictionary(e => e.Id, e => e.Category);
+
         foreach (var daily in recomputedRecords)
         {
+            var ym = daily.Date.ToString("yyyy-MM");
+            empCategoryById.TryGetValue(daily.EmployeeId, out var empCategory);
+            bool isLocked = lockedRuns.Any(r => r.MonthYear == ym &&
+                (string.IsNullOrEmpty(r.DepartmentCategory) ||
+                 string.Equals(r.DepartmentCategory, empCategory, StringComparison.OrdinalIgnoreCase)));
+            if (isLocked)
+                continue;
+
             if (existingDailies.TryGetValue((daily.EmployeeId, daily.Date), out var existing))
             {
-                if (existing.IsResolved || existing.Source == "MANUAL")
+                if (existing.IsResolved || existing.HasManualTimelineOverride || existing.Source == "MANUAL")
                 {
-                    continue; // Preserve supervisor manual resolution
+                    continue; // Preserve supervisor manual resolution & reconstructed timeline
                 }
 
                 existing.FirstPunchIn = daily.FirstPunchIn;
@@ -297,6 +331,10 @@ public sealed class ZkRealtimeIngestionService : IZkRealtimeIngestionService
                 existing.LateMinutes = daily.LateMinutes;
                 existing.EarlyLeaveMinutes = daily.EarlyLeaveMinutes;
                 existing.WorkedMinutes = daily.WorkedMinutes;
+                existing.PaidBreakMinutes = daily.PaidBreakMinutes;
+                existing.UnauthorizedAbsenceMinutes = daily.UnauthorizedAbsenceMinutes;
+                existing.AuthorizedPaidAbsenceMinutes = daily.AuthorizedPaidAbsenceMinutes;
+                existing.PayableMinutes = daily.PayableMinutes;
                 existing.OvertimeMinutes = daily.OvertimeMinutes;
                 existing.IsNightShift = daily.IsNightShift;
                 existing.IsAbsent = daily.IsAbsent;
@@ -309,6 +347,9 @@ public sealed class ZkRealtimeIngestionService : IZkRealtimeIngestionService
                 existing.PendingOvertimeMinutes = daily.PendingOvertimeMinutes;
                 existing.PendingPayMultiplier = daily.PendingPayMultiplier;
                 existing.IsOvertimeApproved = daily.IsOvertimeApproved;
+                existing.PunchTimelineJson = daily.PunchTimelineJson;
+                existing.MidShiftIntervalsJson = daily.MidShiftIntervalsJson;
+                existing.HasManualTimelineOverride = daily.HasManualTimelineOverride;
                 existing.UpdatedAt = DateTime.UtcNow;
                 existing.UpdatedBy = "REALTIME_SYNC";
             }
