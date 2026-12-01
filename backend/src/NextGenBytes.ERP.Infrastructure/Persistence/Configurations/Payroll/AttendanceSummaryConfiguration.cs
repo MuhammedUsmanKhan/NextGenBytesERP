@@ -41,6 +41,15 @@ public sealed class AttendanceSummaryConfiguration : IEntityTypeConfiguration<At
             .HasPrecision(5, 2)
             .HasDefaultValue(0m);
 
+        builder.Property(x => x.UnauthorizedAbsenceMinutes)
+            .HasDefaultValue(0);
+
+        builder.Property(x => x.AuthorizedPaidAbsenceMinutes)
+            .HasDefaultValue(0);
+
+        builder.Property(x => x.TotalPayableMinutes)
+            .HasDefaultValue(0);
+
         // Rate-Aware Overtime Extensions
         builder.Property(x => x.OvertimeRateBreakdownJson)
             .HasColumnType("nvarchar(max)")

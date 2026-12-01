@@ -1745,6 +1745,11 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                         .HasColumnType("int")
                         .HasDefaultValue(0);
 
+                    b.Property<int>("AuthorizedPaidAbsenceMinutes")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
                     b.Property<DateTime>("CreatedAt")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("datetime2")
@@ -1858,6 +1863,16 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                         .HasPrecision(5, 2)
                         .HasColumnType("decimal(5,2)")
                         .HasDefaultValue(0m);
+
+                    b.Property<int>("TotalPayableMinutes")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
+                    b.Property<int>("UnauthorizedAbsenceMinutes")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime2");
@@ -2038,6 +2053,12 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                         .HasMaxLength(256)
                         .HasColumnType("nvarchar(256)");
 
+                    b.Property<TimeOnly?>("DefaultBreakEnd")
+                        .HasColumnType("time");
+
+                    b.Property<TimeOnly?>("DefaultBreakStart")
+                        .HasColumnType("time");
+
                     b.Property<int>("DefaultEarlyArrivalMarginMinutes")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("int")
@@ -2047,6 +2068,11 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("int")
                         .HasDefaultValue(120);
+
+                    b.Property<bool>("DefaultIsBreakPaid")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
 
                     b.Property<int>("DefaultLateArrivalMarginMinutes")
                         .ValueGeneratedOnAdd()
@@ -2069,6 +2095,11 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                         .HasColumnType("int")
                         .HasDefaultValue(60);
 
+                    b.Property<int>("EarlyLeavePolicy")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
+
                     b.Property<TimeOnly>("EveningCutoffTime")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("time")
@@ -2082,10 +2113,30 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                     b.Property<int>("GraceMode")
                         .HasColumnType("int");
 
+                    b.Property<bool>("LivePollCurrentMonthOnly")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
+                    b.Property<int>("LivePollLookbackDays")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(3);
+
                     b.Property<int>("MaxShiftHours")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("int")
                         .HasDefaultValue(14);
+
+                    b.Property<int>("MidShiftAbsencePolicy")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
+
+                    b.Property<int>("MinWorkSessionMinutes")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(10);
 
                     b.Property<TimeOnly>("MorningCutoffTime")
                         .ValueGeneratedOnAdd()
@@ -2166,6 +2217,11 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                     b.Property<Guid?>("AppliedOvertimePolicyId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<int>("AuthorizedPaidAbsenceMinutes")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
                     b.Property<DateTime>("CreatedAt")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("datetime2")
@@ -2194,6 +2250,11 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
 
                     b.Property<bool>("HasException")
                         .HasColumnType("bit");
+
+                    b.Property<bool>("HasManualTimelineOverride")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
 
                     b.Property<string>("ImportBatchId")
                         .HasMaxLength(50)
@@ -2232,6 +2293,12 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                     b.Property<int>("LateMinutes")
                         .HasColumnType("int");
 
+                    b.Property<string>("MidShiftIntervalsJson")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("nvarchar(max)")
+                        .HasDefaultValue("[]");
+
                     b.Property<int>("OvertimeApprovedMinutes")
                         .HasColumnType("int");
 
@@ -2266,12 +2333,28 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                     b.Property<int>("OvertimeWorkedMinutes")
                         .HasColumnType("int");
 
+                    b.Property<int>("PaidBreakMinutes")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
+                    b.Property<int>("PayableMinutes")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
                     b.Property<int>("PendingOvertimeMinutes")
                         .HasColumnType("int");
 
                     b.Property<decimal?>("PendingPayMultiplier")
                         .HasPrecision(4, 2)
                         .HasColumnType("decimal(4,2)");
+
+                    b.Property<string>("PunchTimelineJson")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("nvarchar(max)")
+                        .HasDefaultValue("[]");
 
                     b.Property<string>("ResolutionNotes")
                         .HasMaxLength(500)
@@ -2297,6 +2380,11 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
 
                     b.Property<int>("TotalPunches")
                         .HasColumnType("int");
+
+                    b.Property<int>("UnauthorizedAbsenceMinutes")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime2");
@@ -3178,6 +3266,17 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                         .HasColumnType("decimal(5,2)")
                         .HasDefaultValue(0m);
 
+                    b.Property<decimal>("UnauthorizedAbsenceDeduction")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<int>("UnauthorizedAbsenceMinutes")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime2");
 
@@ -3309,6 +3408,12 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<TimeOnly?>("BreakEnd")
+                        .HasColumnType("time");
+
+                    b.Property<TimeOnly?>("BreakStart")
+                        .HasColumnType("time");
+
                     b.Property<DateTime>("CreatedAt")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("datetime2")
@@ -3342,6 +3447,9 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bit")
                         .HasDefaultValue(true);
+
+                    b.Property<bool?>("IsBreakPaid")
+                        .HasColumnType("bit");
 
                     b.Property<bool>("IsOvernightShift")
                         .ValueGeneratedOnAdd()
@@ -3400,6 +3508,12 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<TimeOnly?>("BreakEnd")
+                        .HasColumnType("time");
+
+                    b.Property<TimeOnly?>("BreakStart")
+                        .HasColumnType("time");
+
                     b.Property<DateTime>("CreatedAt")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("datetime2")
@@ -3432,6 +3546,9 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
 
                     b.Property<int?>("GraceMode")
                         .HasColumnType("int");
+
+                    b.Property<bool?>("IsBreakPaid")
+                        .HasColumnType("bit");
 
                     b.Property<bool>("IsOvernightShift")
                         .ValueGeneratedOnAdd()

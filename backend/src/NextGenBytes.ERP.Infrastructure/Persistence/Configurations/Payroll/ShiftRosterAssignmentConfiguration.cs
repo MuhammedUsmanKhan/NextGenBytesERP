@@ -33,6 +33,15 @@ public sealed class ShiftRosterAssignmentConfiguration : IEntityTypeConfiguratio
             .IsRequired()
             .HasDefaultValue(true);
 
+        builder.Property(x => x.BreakStart)
+            .IsRequired(false);
+
+        builder.Property(x => x.BreakEnd)
+            .IsRequired(false);
+
+        builder.Property(x => x.IsBreakPaid)
+            .IsRequired(false);
+
         builder.Property(x => x.GraceLateMinutes)
             .IsRequired(false);
 

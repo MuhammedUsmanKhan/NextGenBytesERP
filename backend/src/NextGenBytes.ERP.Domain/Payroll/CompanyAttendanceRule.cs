@@ -28,6 +28,18 @@ public sealed class CompanyAttendanceRule
     // Device blackout / gap detection
     public decimal DeviceGapThresholdPercentage { get; set; } = 50.0m;
 
+    // Company-wide default fixed break & unauthorized absence policies
+    public TimeOnly? DefaultBreakStart { get; set; }
+    public TimeOnly? DefaultBreakEnd { get; set; }
+    public bool DefaultIsBreakPaid { get; set; } = true;
+    public AbsenceHandlingMode MidShiftAbsencePolicy { get; set; } = AbsenceHandlingMode.RequireHrReview;
+    public AbsenceHandlingMode EarlyLeavePolicy { get; set; } = AbsenceHandlingMode.RequireHrReview;
+    public int MinWorkSessionMinutes { get; set; } = 10;
+
+    // Live polling month boundary safety filter (manual .dat upload remains unrestricted)
+    public bool LivePollCurrentMonthOnly { get; set; } = true;
+    public int LivePollLookbackDays { get; set; } = 3;
+
     // Audit tracking
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public string CreatedBy { get; set; } = "system";

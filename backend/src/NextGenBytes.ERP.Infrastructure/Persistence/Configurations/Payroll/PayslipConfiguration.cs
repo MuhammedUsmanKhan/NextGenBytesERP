@@ -27,6 +27,8 @@ public sealed class PayslipConfiguration : IEntityTypeConfiguration<Payslip>
         builder.Property(x => x.GrossSalary).HasPrecision(18, 2);
         builder.Property(x => x.AbsentDeduction).HasPrecision(18, 2);
         builder.Property(x => x.LateDeduction).HasPrecision(18, 2);
+        builder.Property(x => x.UnauthorizedAbsenceMinutes).HasDefaultValue(0);
+        builder.Property(x => x.UnauthorizedAbsenceDeduction).HasPrecision(18, 2).HasDefaultValue(0m);
         builder.Property(x => x.NightShiftAmount).HasPrecision(18, 2);
         builder.Property(x => x.OvertimeAmount).HasPrecision(18, 2);
         builder.Property(x => x.OvertimeBreakdownSnapshot)

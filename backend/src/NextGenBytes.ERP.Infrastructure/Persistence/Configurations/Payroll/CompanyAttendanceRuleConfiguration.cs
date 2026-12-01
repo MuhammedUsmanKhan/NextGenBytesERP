@@ -56,6 +56,32 @@ public sealed class CompanyAttendanceRuleConfiguration : IEntityTypeConfiguratio
             .HasPrecision(5, 2)
             .HasDefaultValue(50.0m);
 
+        builder.Property(x => x.DefaultIsBreakPaid)
+            .IsRequired()
+            .HasDefaultValue(true);
+
+        builder.Property(x => x.MidShiftAbsencePolicy)
+            .HasConversion<int>()
+            .IsRequired()
+            .HasDefaultValue(AbsenceHandlingMode.RequireHrReview);
+
+        builder.Property(x => x.EarlyLeavePolicy)
+            .HasConversion<int>()
+            .IsRequired()
+            .HasDefaultValue(AbsenceHandlingMode.RequireHrReview);
+
+        builder.Property(x => x.MinWorkSessionMinutes)
+            .IsRequired()
+            .HasDefaultValue(10);
+
+        builder.Property(x => x.LivePollCurrentMonthOnly)
+            .IsRequired()
+            .HasDefaultValue(true);
+
+        builder.Property(x => x.LivePollLookbackDays)
+            .IsRequired()
+            .HasDefaultValue(3);
+
         builder.Property(x => x.CreatedAt)
             .HasDefaultValueSql("GETUTCDATE()");
 

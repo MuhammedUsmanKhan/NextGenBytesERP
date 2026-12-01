@@ -47,6 +47,15 @@ public sealed class ShiftDefinitionConfiguration : IEntityTypeConfiguration<Shif
             .IsRequired()
             .HasDefaultValue(360);
 
+        builder.Property(x => x.BreakStart)
+            .IsRequired(false);
+
+        builder.Property(x => x.BreakEnd)
+            .IsRequired(false);
+
+        builder.Property(x => x.IsBreakPaid)
+            .IsRequired(false);
+
         builder.Property(x => x.IsActive)
             .IsRequired()
             .HasDefaultValue(true);

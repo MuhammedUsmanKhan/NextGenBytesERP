@@ -14,6 +14,9 @@ public sealed class AttendanceSummary
     public decimal TotalPayableDays { get; set; }
     public int TotalCalendarDays { get; set; }
     public int LateMinutes { get; set; }
+    public int UnauthorizedAbsenceMinutes { get; set; }
+    public int AuthorizedPaidAbsenceMinutes { get; set; }
+    public int TotalPayableMinutes { get; set; }
     public decimal OvertimeHours { get; set; }
     public int OvertimeMinutes { get; set; }
     public int NightShiftsCount { get; set; }

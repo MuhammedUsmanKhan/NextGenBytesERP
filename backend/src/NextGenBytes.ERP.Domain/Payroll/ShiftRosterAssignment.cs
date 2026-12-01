@@ -32,6 +32,11 @@ public sealed class ShiftRosterAssignment
     // Post-night rest protection: automatically excuse overlapping daytime shift
     public bool ExcuseOverlappingDayShift { get; set; } = true;
 
+    // Optional per-roster fixed break override
+    public TimeOnly? BreakStart { get; set; }
+    public TimeOnly? BreakEnd { get; set; }
+    public bool? IsBreakPaid { get; set; }
+
     public string? Reason { get; set; }
     public string CreatedBy { get; set; } = string.Empty;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;

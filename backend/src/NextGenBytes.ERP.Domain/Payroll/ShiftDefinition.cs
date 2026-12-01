@@ -28,6 +28,11 @@ public sealed class ShiftDefinition
     public int EarlyDepartureMarginMinutes { get; set; } = 120; // Allow check-out up to 2 hours before ShiftEnd
     public int MaxOvertimeMarginMinutes { get; set; } = 360;    // Allow check-out up to 6 hours after ShiftEnd
 
+    // Optional per-shift fixed break override (null = inherit company attendance rules; night shifts ignore day breaks)
+    public TimeOnly? BreakStart { get; set; }
+    public TimeOnly? BreakEnd { get; set; }
+    public bool? IsBreakPaid { get; set; }
+
     public bool IsActive { get; set; } = true;
 
     public DateTime CreatedAt { get; set; }

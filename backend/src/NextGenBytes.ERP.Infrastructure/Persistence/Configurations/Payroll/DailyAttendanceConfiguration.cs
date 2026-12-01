@@ -26,6 +26,29 @@ public sealed class DailyAttendanceConfiguration : IEntityTypeConfiguration<Dail
         builder.Property(x => x.ResolutionNotes)
             .HasMaxLength(500);
 
+        builder.Property(x => x.PaidBreakMinutes)
+            .HasDefaultValue(0);
+
+        builder.Property(x => x.UnauthorizedAbsenceMinutes)
+            .HasDefaultValue(0);
+
+        builder.Property(x => x.AuthorizedPaidAbsenceMinutes)
+            .HasDefaultValue(0);
+
+        builder.Property(x => x.PayableMinutes)
+            .HasDefaultValue(0);
+
+        builder.Property(x => x.PunchTimelineJson)
+            .HasColumnType("nvarchar(max)")
+            .HasDefaultValue("[]");
+
+        builder.Property(x => x.MidShiftIntervalsJson)
+            .HasColumnType("nvarchar(max)")
+            .HasDefaultValue("[]");
+
+        builder.Property(x => x.HasManualTimelineOverride)
+            .HasDefaultValue(false);
+
         builder.Property(x => x.ShiftPayMultiplier)
             .HasPrecision(4, 2);
 
