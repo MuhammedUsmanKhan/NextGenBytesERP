@@ -23,6 +23,9 @@ export default function ShiftModal({ isOpen, onClose, shift, departments }: Prop
   const [graceLateMinutes, setGraceLateMinutes] = useState(10)
   const [graceMode, setGraceMode] = useState<GraceDeductionMode>(GraceDeductionMode.DeductAllFromStart)
   const [maxOvertimeHours, setMaxOvertimeHours] = useState(6)
+  const [breakStart, setBreakStart] = useState("")
+  const [breakEnd, setBreakEnd] = useState("")
+  const [isBreakPaid, setIsBreakPaid] = useState(true)
   const [isActive, setIsActive] = useState(true)
 
   const createMutation = useCreateShift()
@@ -37,6 +40,9 @@ export default function ShiftModal({ isOpen, onClose, shift, departments }: Prop
       setGraceLateMinutes(shift.graceLateMinutes ?? 10)
       setGraceMode(shift.graceMode ?? GraceDeductionMode.DeductAllFromStart)
       setMaxOvertimeHours(shift.maxOvertimeMarginMinutes ? Math.round(shift.maxOvertimeMarginMinutes / 60) : 6)
+      setBreakStart(shift.breakStart ? shift.breakStart.substring(0, 5) : "")
+      setBreakEnd(shift.breakEnd ? shift.breakEnd.substring(0, 5) : "")
+      setIsBreakPaid(shift.isBreakPaid ?? true)
       setIsActive(shift.isActive ?? true)
     } else {
       setName("")
@@ -46,6 +52,9 @@ export default function ShiftModal({ isOpen, onClose, shift, departments }: Prop
       setGraceLateMinutes(10)
       setGraceMode(GraceDeductionMode.DeductAllFromStart)
       setMaxOvertimeHours(6)
+      setBreakStart("")
+      setBreakEnd("")
+      setIsBreakPaid(true)
       setIsActive(true)
     }
   }, [shift, isOpen])
@@ -79,6 +88,10 @@ export default function ShiftModal({ isOpen, onClose, shift, departments }: Prop
     const formattedEnd = `${shiftEnd}:00`
     const maxOvertimeMarginMinutes = Math.max(60, Number(maxOvertimeHours) * 60)
 
+    const formattedBreakStart = breakStart ? (breakStart.length === 5 ? `${breakStart}:00` : breakStart) : null
+    const formattedBreakEnd = breakEnd ? (breakEnd.length === 5 ? `${breakEnd}:00` : breakEnd) : null
+    const hasBreakOverride = Boolean(formattedBreakStart && formattedBreakEnd && !isOvernight)
+
     if (shift) {
       const updateData: UpdateShiftDefinitionRequest = {
         name: name.trim(),
@@ -89,6 +102,9 @@ export default function ShiftModal({ isOpen, onClose, shift, departments }: Prop
         graceLateMinutes: Number(graceLateMinutes) || 0,
         graceMode,
         isOvernightShift: isOvernight,
+        breakStart: hasBreakOverride ? formattedBreakStart : null,
+        breakEnd: hasBreakOverride ? formattedBreakEnd : null,
+        isBreakPaid: hasBreakOverride ? isBreakPaid : null,
         nightShiftStart: isOvernight ? formattedStart : "18:00:00",
         nightShiftEnd: isOvernight ? formattedEnd : "06:00:00",
         earlyArrivalMarginMinutes: 120,
@@ -114,6 +130,9 @@ export default function ShiftModal({ isOpen, onClose, shift, departments }: Prop
         graceLateMinutes: Number(graceLateMinutes) || 0,
         graceMode,
         isOvernightShift: isOvernight,
+        breakStart: hasBreakOverride ? formattedBreakStart : null,
+        breakEnd: hasBreakOverride ? formattedBreakEnd : null,
+        isBreakPaid: hasBreakOverride ? isBreakPaid : null,
         nightShiftStart: isOvernight ? formattedStart : "18:00:00",
         nightShiftEnd: isOvernight ? formattedEnd : "06:00:00",
         earlyArrivalMarginMinutes: 120,
@@ -326,6 +345,53 @@ export default function ShiftModal({ isOpen, onClose, shift, departments }: Prop
               </span>
             </div>
           </div>
+
+          {/* Per-Shift Fixed Break Override (Day shifts only) */}
+          {!isOvernight && (
+            <div className="p-3.5 bg-sky-50/50 rounded-xl border border-sky-200/70 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-slate-800">
+                  Fixed Scheduled Break Override (Optional)
+                </span>
+                <span className="text-[10px] text-slate-500">
+                  Leave empty to inherit Company Rules
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-2.5 items-end">
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    Break Start
+                  </label>
+                  <input
+                    type="time"
+                    value={breakStart}
+                    onChange={(e) => setBreakStart(e.target.value)}
+                    className="w-full text-xs rounded-lg border border-slate-200 px-2.5 py-1.5 font-mono bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    Break End
+                  </label>
+                  <input
+                    type="time"
+                    value={breakEnd}
+                    onChange={(e) => setBreakEnd(e.target.value)}
+                    className="w-full text-xs rounded-lg border border-slate-200 px-2.5 py-1.5 font-mono bg-white"
+                  />
+                </div>
+                <label className="flex items-center gap-2 pb-1.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={isBreakPaid}
+                    onChange={(e) => setIsBreakPaid(e.target.checked)}
+                    className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                  />
+                  <span className="text-xs font-medium text-slate-700">Paid Break</span>
+                </label>
+              </div>
+            </div>
+          )}
 
           {/* Active status */}
           <div className="flex items-center justify-between pt-1">

@@ -19,6 +19,9 @@ export interface AttendanceSummaryDto {
   totalPayableDays?: number
   totalCalendarDays?: number
   lateMinutes: number
+  unauthorizedAbsenceMinutes?: number
+  authorizedPaidAbsenceMinutes?: number
+  totalPayableMinutes?: number
   overtimeHours: number
   overtimeMinutes: number
   nightShiftsCount: number
@@ -51,6 +54,9 @@ export interface UpsertAttendanceItem {
   daysPresent: number
   absentDays: number
   lateMinutes: number
+  unauthorizedAbsenceMinutes?: number
+  authorizedPaidAbsenceMinutes?: number
+  totalPayableMinutes?: number
   overtimeMinutes: number
   overtimeHours: number
   nightShiftsCount: number

@@ -4,6 +4,103 @@ export const GraceDeductionMode = {
 } as const
 export type GraceDeductionMode = (typeof GraceDeductionMode)[keyof typeof GraceDeductionMode]
 
+export const AbsenceHandlingMode = {
+  RequireHrReview: 1,
+  AutoDeduct: 2,
+} as const
+export type AbsenceHandlingMode = (typeof AbsenceHandlingMode)[keyof typeof AbsenceHandlingMode]
+
+export interface PunchTimelineItemDto {
+  eventId: string
+  rawPunchLogId?: string | null
+  timestamp: string
+  originalTimestamp?: string | null
+  direction: "IN" | "OUT" | string
+  originalDirection?: string | null
+  source: "Biometric" | "ManualInsert" | "ManualEdit" | string
+  isIgnored?: boolean
+  isManuallyAdded?: boolean
+  note?: string | null
+}
+
+export interface MidShiftIntervalDto {
+  intervalId: string
+  kind: "ScheduledBreak" | "MidShiftExit" | "EarlyLeave" | "ShiftHandover" | string
+  exitTime: string
+  returnTime: string
+  totalMinutes: number
+  scheduledBreakMinutes: number
+  excessMinutes: number
+  paidMinutes: number
+  unpaidMinutes: number
+  status: "ScheduledBreak" | "UnpaidBreak" | "PendingReview" | "AuthorizedPaid" | "UnauthorizedUnpaid" | string
+  hrNotes?: string | null
+  employeeNote?: string | null
+  reviewedAt?: string | null
+  reviewedBy?: string | null
+}
+
+export interface RawPunchItemDto {
+  id: string
+  punchTimestamp: string
+  punchState: number
+  punchStateLabel: string
+  isDuplicateFiltered: boolean
+  terminalId?: string | null
+}
+
+export interface IntervalDecisionInput {
+  intervalId: string
+  decision: "AuthorizedPaid" | "UnauthorizedUnpaid" | "PendingReview" | string
+  hrNotes?: string | null
+}
+
+export interface DailyTimelineDetailDto {
+  attendance: DailyAttendanceDto
+  rawPunches: RawPunchItemDto[]
+  timelinePunches: PunchTimelineItemDto[]
+  midShiftIntervals: MidShiftIntervalDto[]
+  expectedShiftName?: string | null
+  expectedShiftStart?: string | null
+  expectedShiftEnd?: string | null
+  scheduledBreakStart?: string | null
+  scheduledBreakEnd?: string | null
+  scheduledIsBreakPaid: boolean
+  minuteRate: number
+  isPayrollLocked: boolean
+  payrollLockReason?: string | null
+}
+
+export interface TimelinePreviewRequest {
+  timelinePunches: PunchTimelineItemDto[]
+  intervalDecisions?: IntervalDecisionInput[]
+  markPresentWithStandardHours?: boolean
+  markDayAbsent?: boolean
+  approveAsNightShift?: boolean
+  approveOvertime?: boolean
+  approvedMultiplier?: number
+}
+
+export interface TimelinePreviewResponse {
+  firstPunchIn?: string | null
+  lastPunchOut?: string | null
+  totalPunches: number
+  workedMinutes: number
+  paidBreakMinutes: number
+  lateMinutes: number
+  earlyLeaveMinutes: number
+  unauthorizedAbsenceMinutes: number
+  authorizedPaidAbsenceMinutes: number
+  payableMinutes: number
+  overtimeMinutes: number
+  hasException: boolean
+  exceptionType?: string | null
+  isNightShift: boolean
+  timelinePunches: PunchTimelineItemDto[]
+  midShiftIntervals: MidShiftIntervalDto[]
+  estimatedUnauthorizedDeduction: number
+}
+
 export interface DailyAttendanceDto {
   id: string
   employeeId: string
@@ -18,6 +115,10 @@ export interface DailyAttendanceDto {
   lateMinutes: number
   earlyLeaveMinutes: number
   workedMinutes: number
+  paidBreakMinutes?: number
+  unauthorizedAbsenceMinutes?: number
+  authorizedPaidAbsenceMinutes?: number
+  payableMinutes?: number
   overtimeMinutes: number
   isNightShift: boolean
   isAbsent: boolean
@@ -35,6 +136,9 @@ export interface DailyAttendanceDto {
   resolvedAt?: string | null
   resolutionNotes?: string | null
   isExcusedPostNightRest?: boolean
+  hasManualTimelineOverride?: boolean
+  timelinePunches?: PunchTimelineItemDto[]
+  midShiftIntervals?: MidShiftIntervalDto[]
   source?: string
 }
 
@@ -82,16 +186,32 @@ export interface AttendanceExceptionDto {
   isNightShift?: boolean
   isResolved?: boolean
   resolutionNotes?: string | null
+  lateMinutes?: number
+  earlyLeaveMinutes?: number
+  workedMinutes?: number
+  paidBreakMinutes?: number
+  unauthorizedAbsenceMinutes?: number
+  authorizedPaidAbsenceMinutes?: number
+  payableMinutes?: number
+  hasManualTimelineOverride?: boolean
+  timelinePunches?: PunchTimelineItemDto[]
+  midShiftIntervals?: MidShiftIntervalDto[]
 }
 
 export interface ResolveAttendanceExceptionRequest {
+  correctedPunchIn?: string | null
+  correctedPunchOut?: string | null
   punchInTime?: string | null
   punchOutTime?: string | null
   markPresentWithStandardHours?: boolean
+  markDayAbsent?: boolean
   approveAsNightShift?: boolean
   approveOvertime?: boolean
   approvedMultiplier?: number
-  notes: string
+  resolutionNotes?: string
+  notes?: string
+  timelinePunches?: PunchTimelineItemDto[]
+  intervalDecisions?: IntervalDecisionInput[]
 }
 
 export interface BiometricUploadResponseDto {
@@ -116,6 +236,9 @@ export interface ShiftDefinitionDto {
   graceLateMinutes: number
   graceMode: GraceDeductionMode
   isOvernightShift: boolean
+  breakStart?: string | null
+  breakEnd?: string | null
+  isBreakPaid?: boolean | null
   nightShiftStart?: string
   nightShiftEnd?: string
   earlyArrivalMarginMinutes: number
@@ -135,6 +258,9 @@ export interface CreateShiftDefinitionRequest {
   graceLateMinutes: number
   graceMode: GraceDeductionMode
   isOvernightShift: boolean
+  breakStart?: string | null
+  breakEnd?: string | null
+  isBreakPaid?: boolean | null
   nightShiftStart?: string
   nightShiftEnd?: string
   earlyArrivalMarginMinutes?: number
@@ -152,6 +278,9 @@ export interface UpdateShiftDefinitionRequest {
   graceLateMinutes: number
   graceMode: GraceDeductionMode
   isOvernightShift: boolean
+  breakStart?: string | null
+  breakEnd?: string | null
+  isBreakPaid?: boolean | null
   nightShiftStart?: string
   nightShiftEnd?: string
   earlyArrivalMarginMinutes?: number
@@ -201,6 +330,14 @@ export interface AttendanceRulesDto {
   defaultEarlyDepartureMarginMinutes: number
   defaultMaxOvertimeMarginMinutes: number
   deviceGapThresholdPercentage: number
+  defaultBreakStart?: string | null
+  defaultBreakEnd?: string | null
+  defaultIsBreakPaid: boolean
+  midShiftAbsencePolicy: AbsenceHandlingMode
+  earlyLeavePolicy: AbsenceHandlingMode
+  minWorkSessionMinutes: number
+  livePollCurrentMonthOnly: boolean
+  livePollLookbackDays: number
   updatedAt?: string | null
   updatedBy?: string | null
 }
@@ -218,6 +355,14 @@ export interface UpdateAttendanceRulesRequest {
   defaultEarlyDepartureMarginMinutes: number
   defaultMaxOvertimeMarginMinutes: number
   deviceGapThresholdPercentage: number
+  defaultBreakStart?: string | null
+  defaultBreakEnd?: string | null
+  defaultIsBreakPaid: boolean
+  midShiftAbsencePolicy: AbsenceHandlingMode
+  earlyLeavePolicy: AbsenceHandlingMode
+  minWorkSessionMinutes: number
+  livePollCurrentMonthOnly: boolean
+  livePollLookbackDays: number
 }
 
 export type BiometricDeviceStatus = 0 | 1 | 2 | 3 // 0=Offline, 1=Online, 2=Connecting, 3=Error

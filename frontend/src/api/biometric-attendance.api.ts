@@ -5,6 +5,9 @@ import type {
   DailyAttendanceFilterParams,
   AttendanceExceptionDto,
   ResolveAttendanceExceptionRequest,
+  DailyTimelineDetailDto,
+  TimelinePreviewRequest,
+  TimelinePreviewResponse,
   BulkResolvePreviewItem,
   BulkResolveExceptionsRequest,
   BiometricUploadResponseDto,
@@ -58,6 +61,24 @@ export async function resolveAttendanceException(
 ): Promise<DailyAttendanceDto> {
   const response = await api.post<ApiResponse<DailyAttendanceDto>>(
     `/api/v1/attendance/biometric/exceptions/${id}/resolve`,
+    request
+  )
+  return response.data.data!
+}
+
+export async function getDailyTimeline(id: string): Promise<DailyTimelineDetailDto> {
+  const response = await api.get<ApiResponse<DailyTimelineDetailDto>>(
+    `/api/v1/attendance/biometric/daily/${id}/timeline`
+  )
+  return response.data.data!
+}
+
+export async function previewDailyTimeline(
+  id: string,
+  request: TimelinePreviewRequest
+): Promise<TimelinePreviewResponse> {
+  const response = await api.post<ApiResponse<TimelinePreviewResponse>>(
+    `/api/v1/attendance/biometric/daily/${id}/timeline/preview`,
     request
   )
   return response.data.data!

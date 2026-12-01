@@ -60,6 +60,8 @@ export function AttendanceRevertBiometricModal({
           return `${summary.absentDays} days`
         case "LateMinutes":
           return `${summary.lateMinutes} mins`
+        case "UnauthorizedAbsenceMinutes":
+          return `${summary.unauthorizedAbsenceMinutes ?? 0} mins`
         case "OvertimeHours":
         case "OvertimeMinutes":
           return `${summary.overtimeHours}h (${summary.overtimeMinutes}m)`
@@ -78,6 +80,8 @@ export function AttendanceRevertBiometricModal({
           return `${biometricValues.AbsentDays ?? 0} days`
         case "LateMinutes":
           return `${biometricValues.LateMinutes ?? 0} mins`
+        case "UnauthorizedAbsenceMinutes":
+          return `${biometricValues.UnauthorizedAbsenceMinutes ?? 0} mins`
         case "OvertimeHours":
         case "OvertimeMinutes":
           return `${biometricValues.OvertimeHours ?? 0}h (${biometricValues.OvertimeMinutes ?? 0}m)`

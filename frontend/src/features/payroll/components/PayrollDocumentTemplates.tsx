@@ -347,6 +347,16 @@ export const IndividualPayslipTemplate: React.FC<{
                 {slip.lateDeduction > 0 ? `Rs. ${Math.round(slip.lateDeduction).toLocaleString()}` : "Rs. 0"}
               </td>
             </tr>
+            {(slip.unauthorizedAbsenceMinutes ?? 0) > 0 && (
+              <tr>
+                <td className="py-2 px-3 text-slate-700">
+                  Unauthorized Mid-Shift / Early Leave ({slip.unauthorizedAbsenceMinutes} mins unpaid)
+                </td>
+                <td className="py-2 px-3 text-right font-mono text-rose-700">
+                  Rs. {Math.round(slip.unauthorizedAbsenceDeduction ?? 0).toLocaleString()}
+                </td>
+              </tr>
+            )}
             {slip.advanceSalaryDeduction > 0 && (
               <tr>
                 <td className="py-2 px-3 text-slate-700">Salary Advance Recovery</td>

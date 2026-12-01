@@ -174,6 +174,17 @@ export default function ShiftSchedulesTab({ departments }: Props) {
                       {isStrict ? "Full Penalty (Strict)" : "Excess Only (Lenient)"}
                     </span>
                   </div>
+
+                  {!shift.isOvernightShift && (
+                    <div className="text-[11px] text-slate-500 flex items-center justify-between">
+                      <span>Fixed Break:</span>
+                      <span className="font-medium text-slate-700 font-mono">
+                        {shift.breakStart && shift.breakEnd
+                          ? `${shift.breakStart.substring(0, 5)}–${shift.breakEnd.substring(0, 5)} (${shift.isBreakPaid === false ? "Unpaid" : "Paid"})`
+                          : "Company Default"}
+                      </span>
+                    </div>
+                  )}
                 </div>
 
                 {/* Footer Controls */}

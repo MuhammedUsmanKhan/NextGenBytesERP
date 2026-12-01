@@ -349,6 +349,11 @@ export const PayrollRunDetailModal: React.FC<Props> = ({
                                         ({slip.absentDays}d abs)
                                       </span>
                                     )}
+                                    {(slip.unauthorizedAbsenceMinutes ?? 0) > 0 && (
+                                      <span className="text-[9px] text-rose-500 font-normal font-sans block">
+                                        ({slip.unauthorizedAbsenceMinutes}m unauth)
+                                      </span>
+                                    )}
                                   </div>
                                 ) : (
                                   "0"
@@ -415,6 +420,15 @@ export const PayrollRunDetailModal: React.FC<Props> = ({
                                         <span className="text-slate-500">Late Minutes:</span>
                                         <span className="font-mono text-rose-600">
                                           {slip.lateMinutes}m {slip.lateDeduction > 0 ? `(-Rs. ${slip.lateDeduction.toLocaleString(undefined, { maximumFractionDigits: 0 })})` : "(Rs. 0)"}
+                                        </span>
+                                      </div>
+                                      <div className="flex justify-between py-0.5 border-b border-slate-100">
+                                        <span className="text-slate-500">Unauthorized Absence:</span>
+                                        <span className="font-mono text-rose-600">
+                                          {slip.unauthorizedAbsenceMinutes ?? 0}m{" "}
+                                          {(slip.unauthorizedAbsenceDeduction ?? 0) > 0
+                                            ? `(-Rs. ${(slip.unauthorizedAbsenceDeduction ?? 0).toLocaleString(undefined, { maximumFractionDigits: 0 })})`
+                                            : "(Rs. 0)"}
                                         </span>
                                       </div>
                                       <div className="flex justify-between py-0.5 border-b border-slate-100">

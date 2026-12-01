@@ -12,7 +12,11 @@ import {
   Zap,
 } from "lucide-react"
 import { useAttendanceRules, useUpdateAttendanceRules } from "../hooks/useAttendanceRules"
-import { GraceDeductionMode, type UpdateAttendanceRulesRequest } from "@/types/biometric-attendance.types"
+import {
+  AbsenceHandlingMode,
+  GraceDeductionMode,
+  type UpdateAttendanceRulesRequest,
+} from "@/types/biometric-attendance.types"
 
 export default function AttendanceRulesTab() {
   const { data: rules, isLoading, isError, refetch } = useAttendanceRules()
@@ -31,6 +35,14 @@ export default function AttendanceRulesTab() {
     defaultEarlyDepartureMarginMinutes: 120,
     defaultMaxOvertimeMarginMinutes: 360,
     deviceGapThresholdPercentage: 50,
+    defaultBreakStart: null,
+    defaultBreakEnd: null,
+    defaultIsBreakPaid: true,
+    midShiftAbsencePolicy: AbsenceHandlingMode.RequireHrReview,
+    earlyLeavePolicy: AbsenceHandlingMode.RequireHrReview,
+    minWorkSessionMinutes: 10,
+    livePollCurrentMonthOnly: true,
+    livePollLookbackDays: 3,
   })
 
   useEffect(() => {
@@ -48,6 +60,14 @@ export default function AttendanceRulesTab() {
         defaultEarlyDepartureMarginMinutes: rules.defaultEarlyDepartureMarginMinutes ?? 120,
         defaultMaxOvertimeMarginMinutes: rules.defaultMaxOvertimeMarginMinutes ?? 360,
         deviceGapThresholdPercentage: rules.deviceGapThresholdPercentage ?? 50,
+        defaultBreakStart: rules.defaultBreakStart ? rules.defaultBreakStart.slice(0, 5) : null,
+        defaultBreakEnd: rules.defaultBreakEnd ? rules.defaultBreakEnd.slice(0, 5) : null,
+        defaultIsBreakPaid: rules.defaultIsBreakPaid ?? true,
+        midShiftAbsencePolicy: rules.midShiftAbsencePolicy ?? AbsenceHandlingMode.RequireHrReview,
+        earlyLeavePolicy: rules.earlyLeavePolicy ?? AbsenceHandlingMode.RequireHrReview,
+        minWorkSessionMinutes: rules.minWorkSessionMinutes ?? 10,
+        livePollCurrentMonthOnly: rules.livePollCurrentMonthOnly ?? true,
+        livePollLookbackDays: rules.livePollLookbackDays ?? 3,
       })
     }
   }, [rules])
@@ -66,6 +86,14 @@ export default function AttendanceRulesTab() {
       defaultEarlyDepartureMarginMinutes: 120,
       defaultMaxOvertimeMarginMinutes: 360,
       deviceGapThresholdPercentage: 50,
+      defaultBreakStart: null,
+      defaultBreakEnd: null,
+      defaultIsBreakPaid: true,
+      midShiftAbsencePolicy: AbsenceHandlingMode.RequireHrReview,
+      earlyLeavePolicy: AbsenceHandlingMode.RequireHrReview,
+      minWorkSessionMinutes: 10,
+      livePollCurrentMonthOnly: true,
+      livePollLookbackDays: 3,
     })
   }
 
@@ -74,11 +102,25 @@ export default function AttendanceRulesTab() {
     // Append seconds for backend TimeOnly parser if needed
     const morningFormatted = formData.morningCutoffTime.length === 5 ? `${formData.morningCutoffTime}:00` : formData.morningCutoffTime
     const eveningFormatted = formData.eveningCutoffTime.length === 5 ? `${formData.eveningCutoffTime}:00` : formData.eveningCutoffTime
+    const breakStartFormatted =
+      formData.defaultBreakStart && formData.defaultBreakStart.trim().length > 0
+        ? formData.defaultBreakStart.length === 5
+          ? `${formData.defaultBreakStart}:00`
+          : formData.defaultBreakStart
+        : null
+    const breakEndFormatted =
+      formData.defaultBreakEnd && formData.defaultBreakEnd.trim().length > 0
+        ? formData.defaultBreakEnd.length === 5
+          ? `${formData.defaultBreakEnd}:00`
+          : formData.defaultBreakEnd
+        : null
 
     updateMutation.mutate({
       ...formData,
       morningCutoffTime: morningFormatted,
       eveningCutoffTime: eveningFormatted,
+      defaultBreakStart: breakStartFormatted,
+      defaultBreakEnd: breakEndFormatted,
     })
   }
 
@@ -436,6 +478,137 @@ export default function AttendanceRulesTab() {
           <div className="mt-6 pt-4 border-t border-slate-100 flex items-center gap-2 text-[11px] text-slate-500">
             <Info className="w-4 h-4 text-emerald-600 shrink-0" />
             <span>Prevents wrongful wage deductions when biometric readers lose power or network connection.</span>
+          </div>
+        </div>
+
+        {/* Card 5: Fixed Paid Break, Unauthorized Absence & Live Polling Policies */}
+        <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-xs flex flex-col justify-between lg:col-span-2">
+          <div>
+            <div className="flex items-center gap-3 mb-5 pb-4 border-b border-slate-100">
+              <div className="p-2.5 bg-sky-50 text-sky-600 rounded-lg border border-sky-100">
+                <Calendar className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-slate-900">Fixed Break, Mid-Shift Absence & Live-Poll Policies</h3>
+                <p className="text-xs text-slate-500">
+                  Configure fixed daily paid break, HR review vs. auto-deduct modes, anomaly sensitivity, and month-boundary sync
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {/* Fixed Break Window */}
+              <div className="p-4 rounded-xl bg-sky-50/50 border border-sky-200/70 space-y-3">
+                <div className="text-xs font-bold text-slate-800">Company Fixed Break Window (Day Shifts)</div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-600 mb-1">Break Start</label>
+                    <input
+                      type="time"
+                      value={formData.defaultBreakStart || ""}
+                      onChange={(e) => setFormData({ ...formData, defaultBreakStart: e.target.value || null })}
+                      className="w-full px-2.5 py-1.5 text-xs font-mono border border-slate-300 rounded-lg bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-600 mb-1">Break End</label>
+                    <input
+                      type="time"
+                      value={formData.defaultBreakEnd || ""}
+                      onChange={(e) => setFormData({ ...formData, defaultBreakEnd: e.target.value || null })}
+                      className="w-full px-2.5 py-1.5 text-xs font-mono border border-slate-300 rounded-lg bg-white"
+                    />
+                  </div>
+                </div>
+                <label className="flex items-center gap-2 cursor-pointer text-xs text-slate-700 font-medium">
+                  <input
+                    type="checkbox"
+                    checked={formData.defaultIsBreakPaid}
+                    onChange={(e) => setFormData({ ...formData, defaultIsBreakPaid: e.target.checked })}
+                    className="rounded border-slate-300 text-blue-600"
+                  />
+                  <span>Scheduled break is fully Paid</span>
+                </label>
+                <p className="text-[11px] text-slate-500">
+                  Fixed timing (no shifting). Night shifts automatically exclude daytime breaks unless overridden per shift.
+                </p>
+              </div>
+
+              {/* Absence Handling Modes */}
+              <div className="p-4 rounded-xl bg-amber-50/40 border border-amber-200/70 space-y-3">
+                <div className="text-xs font-bold text-slate-800">Absence & Early Departure Handling</div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">Mid-Shift Exits / Break Overruns</label>
+                  <select
+                    value={formData.midShiftAbsencePolicy}
+                    onChange={(e) => setFormData({ ...formData, midShiftAbsencePolicy: Number(e.target.value) as AbsenceHandlingMode })}
+                    className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white text-slate-800"
+                  >
+                    <option value={AbsenceHandlingMode.RequireHrReview}>Send to HR Review Queue (Recommended)</option>
+                    <option value={AbsenceHandlingMode.AutoDeduct}>Auto-Deduct Excess Minutes</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">Early Leave Before Shift End</label>
+                  <select
+                    value={formData.earlyLeavePolicy}
+                    onChange={(e) => setFormData({ ...formData, earlyLeavePolicy: Number(e.target.value) as AbsenceHandlingMode })}
+                    className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white text-slate-800"
+                  >
+                    <option value={AbsenceHandlingMode.RequireHrReview}>Send to HR Review Queue (Recommended)</option>
+                    <option value={AbsenceHandlingMode.AutoDeduct}>Auto-Deduct Unworked Early Leave</option>
+                  </select>
+                </div>
+                <p className="text-[11px] text-slate-500">
+                  Missing/odd punches & ambiguous short sequences always hold for HR Timeline Review.
+                </p>
+              </div>
+
+              {/* Anomaly Threshold & Live Poll Boundary */}
+              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+                <div className="text-xs font-bold text-slate-800">Sequence Anomaly & Live Sync Filter</div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    Min Valid Work Session (Minutes)
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="120"
+                    value={formData.minWorkSessionMinutes}
+                    onChange={(e) => setFormData({ ...formData, minWorkSessionMinutes: Number(e.target.value) || 10 })}
+                    className="w-full px-2.5 py-1.5 text-xs font-mono border border-slate-300 rounded-lg bg-white"
+                  />
+                  <span className="text-[10px] text-slate-500">
+                    IN→OUT sessions shorter than this flag AMBIGUOUS_PUNCH_SEQUENCE.
+                  </span>
+                </div>
+                <div className="pt-1 border-t border-slate-200/70 space-y-2">
+                  <label className="flex items-center gap-2 cursor-pointer text-xs text-slate-700 font-medium">
+                    <input
+                      type="checkbox"
+                      checked={formData.livePollCurrentMonthOnly}
+                      onChange={(e) => setFormData({ ...formData, livePollCurrentMonthOnly: e.target.checked })}
+                      className="rounded border-slate-300 text-blue-600"
+                    />
+                    <span>Live K40 poll current month + lookback</span>
+                  </label>
+                  {formData.livePollCurrentMonthOnly && (
+                    <div className="flex items-center gap-2">
+                      <span className="text-[11px] text-slate-600">Lookback days:</span>
+                      <input
+                        type="number"
+                        min="0"
+                        max="31"
+                        value={formData.livePollLookbackDays}
+                        onChange={(e) => setFormData({ ...formData, livePollLookbackDays: Number(e.target.value) || 0 })}
+                        className="w-20 px-2 py-1 text-xs font-mono border border-slate-300 rounded-lg bg-white"
+                      />
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </div>

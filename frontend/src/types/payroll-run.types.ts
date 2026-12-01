@@ -45,6 +45,8 @@ export interface PayslipDto {
   absentDeduction: number;
   lateMinutes: number;
   lateDeduction: number;
+  unauthorizedAbsenceMinutes?: number;
+  unauthorizedAbsenceDeduction?: number;
   nightShiftsCount: number;
   nightShiftMinutes: number;
   nightShiftAmount: number;

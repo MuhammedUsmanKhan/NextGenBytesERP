@@ -5,6 +5,8 @@ import {
   getDailyAttendances,
   getAttendanceExceptions,
   resolveAttendanceException,
+  getDailyTimeline,
+  previewDailyTimeline,
   syncDailyToMonthlySummary,
   recalculateAttendance,
   getBulkResolvePreview,
@@ -22,6 +24,7 @@ import {
 import type {
   DailyAttendanceFilterParams,
   ResolveAttendanceExceptionRequest,
+  TimelinePreviewRequest,
   BulkResolveExceptionsRequest,
   CreateCompanyCalendarHolidayRequest,
   CreateBiometricDeviceRequest,
@@ -29,6 +32,7 @@ import type {
 } from "@/types/biometric-attendance.types"
 
 const DAILY_ATTENDANCE_KEY = "daily-attendance"
+const DAILY_TIMELINE_KEY = "daily-timeline"
 const ATTENDANCE_EXCEPTIONS_KEY = "attendance-exceptions"
 const MONTH_ATTENDANCE_KEY = "attendance"
 const BULK_RESOLVE_PREVIEW_KEY = "bulk-resolve-preview"
@@ -40,6 +44,21 @@ export function useDailyAttendance(params?: DailyAttendanceFilterParams, enabled
     queryKey: [DAILY_ATTENDANCE_KEY, params],
     queryFn: () => getDailyAttendances(params),
     enabled,
+  })
+}
+
+export function useDailyTimeline(dailyId?: string | null, enabled = true) {
+  return useQuery({
+    queryKey: [DAILY_TIMELINE_KEY, dailyId],
+    queryFn: () => getDailyTimeline(dailyId!),
+    enabled: Boolean(dailyId) && enabled,
+  })
+}
+
+export function usePreviewDailyTimeline() {
+  return useMutation({
+    mutationFn: ({ id, data }: { id: string; data: TimelinePreviewRequest }) =>
+      previewDailyTimeline(id, data),
   })
 }
 
@@ -77,9 +96,10 @@ export function useResolveAttendanceException() {
       resolveAttendanceException(id, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [DAILY_ATTENDANCE_KEY] })
+      queryClient.invalidateQueries({ queryKey: [DAILY_TIMELINE_KEY] })
       queryClient.invalidateQueries({ queryKey: [ATTENDANCE_EXCEPTIONS_KEY] })
       queryClient.invalidateQueries({ queryKey: [MONTH_ATTENDANCE_KEY] })
-      toast.success("Attendance exception resolved successfully")
+      toast.success("Attendance timeline updated and resolved successfully")
     },
     onError: (err: any) => {
       const msg = err.response?.data?.message || err.message || "Failed to resolve exception"
