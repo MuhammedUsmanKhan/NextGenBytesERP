@@ -286,4 +286,37 @@ public class PayrollEngineTests
 
         Assert.Equal(1351990, reconstructed);
     }
+
+    [Fact]
+    public void CalculatePayslip_WithUnauthorizedAbsenceMinutes_ComputesExactMinuteRateDeduction()
+    {
+        var emp = new Employee { Id = Guid.NewGuid(), Code = "EMP-UA1", FullName = "Test Worker" };
+        var contract = new EmployeeContract
+        {
+            EmployeeId = emp.Id,
+            PayType = PayType.Monthly,
+            BasicRate = 27000m,
+            DailyShiftHours = 9.0m,
+            MonthlyDivisorDays = 30,
+            RoundingMode = RoundingMode.None
+        };
+        // Minute rate = 27000 / (30 * 9 * 60 = 16200) = 1.666666... Rs/min -> 45m = 75.00 Rs
+        var attendance = new AttendanceSummary
+        {
+            EmployeeId = emp.Id,
+            MonthYear = "2026-08",
+            DaysPresent = 26,
+            AbsentDays = 0,
+            LateMinutes = 30,
+            UnauthorizedAbsenceMinutes = 45
+        };
+
+        var payslip = _engine.CalculatePayslip(emp, contract, attendance, []);
+
+        Assert.Equal(45, payslip.UnauthorizedAbsenceMinutes);
+        Assert.Equal(75.00m, payslip.UnauthorizedAbsenceDeduction);
+        Assert.Equal(50.00m, Math.Round(payslip.LateDeduction, 2));
+        Assert.Equal(125.00m, Math.Round(payslip.TotalDeductions, 2));
+        Assert.Equal(27000m - 125.00m, Math.Round(payslip.NetSalary, 2));
+    }
 }

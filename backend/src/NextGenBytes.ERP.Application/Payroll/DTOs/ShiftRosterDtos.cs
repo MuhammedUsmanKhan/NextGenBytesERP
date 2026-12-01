@@ -13,6 +13,9 @@ public sealed class ShiftRosterAssignmentDto
     public TimeOnly ShiftEnd { get; set; }
     public int ShiftDurationMinutes { get; set; }
     public bool IsOvernightShift { get; set; }
+    public TimeOnly? BreakStart { get; set; }
+    public TimeOnly? BreakEnd { get; set; }
+    public bool? IsBreakPaid { get; set; }
     public decimal PayMultiplier { get; set; }
     public bool ExcuseOverlappingDayShift { get; set; }
     public string? Reason { get; set; }
@@ -30,6 +33,9 @@ public sealed class BulkAssignRosterRequest
     public TimeOnly ShiftEnd { get; set; } = new(8, 0);
     public int ShiftDurationMinutes { get; set; } = 840;
     public bool IsOvernightShift { get; set; } = true;
+    public TimeOnly? BreakStart { get; set; }
+    public TimeOnly? BreakEnd { get; set; }
+    public bool? IsBreakPaid { get; set; }
     public decimal PayMultiplier { get; set; } = 1.5m;
     public bool ExcuseOverlappingDayShift { get; set; } = true;
     public string? Reason { get; set; }

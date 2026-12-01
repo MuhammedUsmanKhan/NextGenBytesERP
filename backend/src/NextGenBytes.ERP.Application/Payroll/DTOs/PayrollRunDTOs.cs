@@ -44,6 +44,8 @@ public sealed class PayslipResponse
     public decimal AbsentDeduction { get; init; }
     public int LateMinutes { get; init; }
     public decimal LateDeduction { get; init; }
+    public int UnauthorizedAbsenceMinutes { get; init; }
+    public decimal UnauthorizedAbsenceDeduction { get; init; }
     public int NightShiftsCount { get; init; }
     public int NightShiftMinutes { get; init; }
     public decimal NightShiftAmount { get; init; }

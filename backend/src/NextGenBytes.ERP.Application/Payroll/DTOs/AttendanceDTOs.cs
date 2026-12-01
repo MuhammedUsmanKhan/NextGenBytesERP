@@ -24,6 +24,9 @@ public sealed class AttendanceSummaryResponse
     public int TotalCalendarDays { get; init; }
     public int ScheduledWorkingDays => TotalCalendarDays > 0 ? Math.Max(0, TotalCalendarDays - WeeklyOffDays - HolidayDays) : 0;
     public int LateMinutes { get; init; }
+    public int UnauthorizedAbsenceMinutes { get; init; }
+    public int AuthorizedPaidAbsenceMinutes { get; init; }
+    public int TotalPayableMinutes { get; init; }
     public decimal OvertimeHours { get; init; }
     public int OvertimeMinutes { get; init; }
     public int NightShiftsCount { get; init; }
@@ -58,6 +61,9 @@ public sealed class UpsertAttendanceItem
     public decimal AbsentDays { get; init; }
     public int LateMinutes { get; init; }
     public int OvertimeMinutes { get; init; }
+    public int? UnauthorizedAbsenceMinutes { get; init; }
+    public int? AuthorizedPaidAbsenceMinutes { get; init; }
+    public int? TotalPayableMinutes { get; init; }
     public decimal OvertimeHours { get; init; }
     public int NightShiftsCount { get; init; }
     public int? NightShiftMinutes { get; init; } // Optional override, defaults to (NightShiftsCount * contract's NightShiftMinutes)
@@ -98,6 +104,10 @@ public sealed class ManualDailyAttendanceRequest
     public DateOnly Date { get; init; }
     public TimeOnly? FirstPunchIn { get; init; }
     public TimeOnly? LastPunchOut { get; init; }
+    public int PaidBreakMinutes { get; init; }
+    public int UnauthorizedAbsenceMinutes { get; init; }
+    public int AuthorizedPaidAbsenceMinutes { get; init; }
+    public int? PayableMinutes { get; init; }
     public string? ResolutionNotes { get; init; }
 }
 

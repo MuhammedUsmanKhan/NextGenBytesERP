@@ -35,6 +35,9 @@ public sealed class ShiftService : IShiftService
                 GraceLateMinutes = s.GraceLateMinutes,
                 GraceMode = s.GraceMode,
                 IsOvernightShift = s.IsOvernightShift,
+                BreakStart = s.BreakStart,
+                BreakEnd = s.BreakEnd,
+                IsBreakPaid = s.IsBreakPaid,
                 NightShiftStart = s.NightShiftStart,
                 NightShiftEnd = s.NightShiftEnd,
                 EarlyArrivalMarginMinutes = s.EarlyArrivalMarginMinutes,
@@ -72,6 +75,9 @@ public sealed class ShiftService : IShiftService
             GraceLateMinutes = s.GraceLateMinutes,
             GraceMode = s.GraceMode,
             IsOvernightShift = s.IsOvernightShift,
+            BreakStart = s.BreakStart,
+            BreakEnd = s.BreakEnd,
+            IsBreakPaid = s.IsBreakPaid,
             NightShiftStart = s.NightShiftStart,
             NightShiftEnd = s.NightShiftEnd,
             EarlyArrivalMarginMinutes = s.EarlyArrivalMarginMinutes,
@@ -88,6 +94,12 @@ public sealed class ShiftService : IShiftService
         if (string.IsNullOrWhiteSpace(request.Name))
             return ApiResponse<ShiftDefinitionDto>.Fail("Shift name is required.");
 
+        if (request.BreakStart.HasValue != request.BreakEnd.HasValue)
+            return ApiResponse<ShiftDefinitionDto>.Fail("Both break start and break end times must be provided, or both left empty.");
+
+        if (request.BreakStart.HasValue && request.BreakStart == request.BreakEnd)
+            return ApiResponse<ShiftDefinitionDto>.Fail("Break start and break end times cannot be identical.");
+
         var shift = new ShiftDefinition
         {
             Id = Guid.NewGuid(),
@@ -99,6 +111,9 @@ public sealed class ShiftService : IShiftService
             GraceLateMinutes = request.GraceLateMinutes >= 0 ? request.GraceLateMinutes : 10,
             GraceMode = request.GraceMode,
             IsOvernightShift = request.IsOvernightShift || request.ShiftEnd <= request.ShiftStart,
+            BreakStart = request.BreakStart,
+            BreakEnd = request.BreakEnd,
+            IsBreakPaid = request.IsBreakPaid,
             NightShiftStart = request.NightShiftStart,
             NightShiftEnd = request.NightShiftEnd,
             EarlyArrivalMarginMinutes = request.EarlyArrivalMarginMinutes > 0 ? request.EarlyArrivalMarginMinutes : 120,
@@ -118,6 +133,12 @@ public sealed class ShiftService : IShiftService
 
     public async Task<ApiResponse<ShiftDefinitionDto>> UpdateShiftAsync(Guid id, UpdateShiftDefinitionRequest request, string userId)
     {
+        if (request.BreakStart.HasValue != request.BreakEnd.HasValue)
+            return ApiResponse<ShiftDefinitionDto>.Fail("Both break start and break end times must be provided, or both left empty.");
+
+        if (request.BreakStart.HasValue && request.BreakStart == request.BreakEnd)
+            return ApiResponse<ShiftDefinitionDto>.Fail("Break start and break end times cannot be identical.");
+
         var shift = await _context.ShiftDefinitions.FindAsync(id);
         if (shift == null)
             return ApiResponse<ShiftDefinitionDto>.Fail("Shift definition not found.");
@@ -130,6 +151,9 @@ public sealed class ShiftService : IShiftService
         shift.GraceLateMinutes = request.GraceLateMinutes >= 0 ? request.GraceLateMinutes : 10;
         shift.GraceMode = request.GraceMode;
         shift.IsOvernightShift = request.IsOvernightShift || request.ShiftEnd <= request.ShiftStart;
+        shift.BreakStart = request.BreakStart;
+        shift.BreakEnd = request.BreakEnd;
+        shift.IsBreakPaid = request.IsBreakPaid;
         shift.NightShiftStart = request.NightShiftStart;
         shift.NightShiftEnd = request.NightShiftEnd;
         shift.EarlyArrivalMarginMinutes = request.EarlyArrivalMarginMinutes > 0 ? request.EarlyArrivalMarginMinutes : 120;

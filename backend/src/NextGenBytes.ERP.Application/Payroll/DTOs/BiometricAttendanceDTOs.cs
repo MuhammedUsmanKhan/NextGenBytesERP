@@ -39,6 +39,10 @@ public sealed class DailyAttendanceResponse
     public int LateMinutes { get; init; }
     public int EarlyLeaveMinutes { get; init; }
     public int WorkedMinutes { get; init; }
+    public int PaidBreakMinutes { get; init; }
+    public int UnauthorizedAbsenceMinutes { get; init; }
+    public int AuthorizedPaidAbsenceMinutes { get; init; }
+    public int PayableMinutes { get; init; }
     public int OvertimeMinutes { get; init; }
 
     public bool IsNightShift { get; init; }
@@ -59,6 +63,9 @@ public sealed class DailyAttendanceResponse
     public string? ResolvedBy { get; init; }
     public DateTime? ResolvedAt { get; init; }
     public string? ResolutionNotes { get; init; }
+    public bool HasManualTimelineOverride { get; init; }
+    public List<PunchTimelineItemDto> TimelinePunches { get; init; } = [];
+    public List<MidShiftIntervalDto> MidShiftIntervals { get; init; } = [];
 
     public string Source { get; init; } = "DAT_IMPORT";
 }
@@ -112,16 +119,33 @@ public sealed class AttendanceExceptionResponse
     public string? ResolutionNotes { get; init; }
     public bool IsNightShift { get; init; }
     public int TotalPunches { get; init; }
+    public int LateMinutes { get; init; }
+    public int EarlyLeaveMinutes { get; init; }
+    public int WorkedMinutes { get; init; }
+    public int PaidBreakMinutes { get; init; }
+    public int UnauthorizedAbsenceMinutes { get; init; }
+    public int AuthorizedPaidAbsenceMinutes { get; init; }
+    public int PayableMinutes { get; init; }
+    public bool HasManualTimelineOverride { get; init; }
+    public List<PunchTimelineItemDto> TimelinePunches { get; init; } = [];
+    public List<MidShiftIntervalDto> MidShiftIntervals { get; init; } = [];
 }
 
 public sealed class ResolveAttendanceExceptionRequest
 {
     public TimeOnly? CorrectedPunchIn { get; init; }
     public TimeOnly? CorrectedPunchOut { get; init; }
+    public TimeOnly? PunchInTime { get; init; }
+    public TimeOnly? PunchOutTime { get; init; }
+    public bool MarkPresentWithStandardHours { get; init; }
+    public bool MarkDayAbsent { get; init; }
     public bool? ApproveAsNightShift { get; init; }
     public bool? ApproveOvertime { get; init; }
     public decimal? ApprovedMultiplier { get; init; }
     public string ResolutionNotes { get; init; } = string.Empty;
+    public string? Notes { get; init; }
+    public List<PunchTimelineItemDto>? TimelinePunches { get; init; }
+    public List<IntervalDecisionInput>? IntervalDecisions { get; init; }
 }
 
 public sealed class ShiftDefinitionDto
@@ -137,6 +161,9 @@ public sealed class ShiftDefinitionDto
 
     public int? GraceLateMinutes { get; init; }
     public GraceDeductionMode? GraceMode { get; init; }
+    public TimeOnly? BreakStart { get; init; }
+    public TimeOnly? BreakEnd { get; init; }
+    public bool? IsBreakPaid { get; init; }
 
     public bool IsOvernightShift { get; init; }
     public TimeOnly NightShiftStart { get; init; }
@@ -162,6 +189,9 @@ public sealed class CreateShiftDefinitionRequest
 
     public int? GraceLateMinutes { get; init; } = 10;
     public GraceDeductionMode? GraceMode { get; init; } = GraceDeductionMode.DeductAllFromStart;
+    public TimeOnly? BreakStart { get; init; }
+    public TimeOnly? BreakEnd { get; init; }
+    public bool? IsBreakPaid { get; init; }
 
     public bool IsOvernightShift { get; init; } = false;
     public TimeOnly NightShiftStart { get; init; } = new(18, 0);
@@ -184,6 +214,9 @@ public sealed class UpdateShiftDefinitionRequest
 
     public int? GraceLateMinutes { get; init; }
     public GraceDeductionMode? GraceMode { get; init; }
+    public TimeOnly? BreakStart { get; init; }
+    public TimeOnly? BreakEnd { get; init; }
+    public bool? IsBreakPaid { get; init; }
 
     public bool IsOvernightShift { get; init; }
     public TimeOnly NightShiftStart { get; init; }
@@ -250,5 +283,103 @@ public sealed class LivePunchNotificationDto
     public bool IsLate { get; init; }
     public int LateMinutes { get; init; }
     public string DeviceName { get; init; } = string.Empty;
+}
+
+public sealed record PunchTimelineItemDto
+{
+    public string EventId { get; init; } = string.Empty;
+    public Guid? RawPunchLogId { get; init; }
+    public DateTime Timestamp { get; init; }
+    public DateTime? OriginalTimestamp { get; init; }
+    public string Direction { get; init; } = "IN"; // "IN" | "OUT"
+    public string? OriginalDirection { get; init; }
+    public string Source { get; init; } = "Biometric"; // "Biometric" | "ManualInsert" | "ManualEdit"
+    public bool IsIgnored { get; init; }
+    public bool IsManuallyAdded { get; init; }
+    public string? Note { get; init; }
+}
+
+public sealed record MidShiftIntervalDto
+{
+    public string IntervalId { get; init; } = string.Empty;
+    public string Kind { get; init; } = "MidShiftExit"; // "ScheduledBreak" | "MidShiftExit" | "EarlyLeave"
+    public DateTime ExitTime { get; init; }
+    public DateTime ReturnTime { get; init; }
+    public int TotalMinutes { get; init; }
+    public int ScheduledBreakMinutes { get; init; }
+    public int ExcessMinutes { get; init; }
+    public int PaidMinutes { get; init; }
+    public int UnpaidMinutes { get; init; }
+    public string Status { get; init; } = "PendingReview"; // "ScheduledBreak" | "PendingReview" | "AuthorizedPaid" | "UnauthorizedUnpaid"
+    public string? HrNotes { get; init; }
+    public string? EmployeeNote { get; init; }
+    public DateTime? ReviewedAt { get; init; }
+    public string? ReviewedBy { get; init; }
+}
+
+public sealed record RawPunchItemDto
+{
+    public Guid Id { get; init; }
+    public DateTime PunchTimestamp { get; init; }
+    public int PunchState { get; init; }
+    public string PunchStateLabel { get; init; } = string.Empty;
+    public bool IsDuplicateFiltered { get; init; }
+    public string? TerminalId { get; init; }
+}
+
+public sealed record IntervalDecisionInput
+{
+    public string IntervalId { get; init; } = string.Empty;
+    public string Decision { get; init; } = "PendingReview"; // "AuthorizedPaid" | "UnauthorizedUnpaid" | "PendingReview"
+    public string? HrNotes { get; init; }
+}
+
+public sealed record DailyTimelineDetailDto
+{
+    public DailyAttendanceResponse Attendance { get; init; } = null!;
+    public List<RawPunchItemDto> RawPunches { get; init; } = [];
+    public List<PunchTimelineItemDto> TimelinePunches { get; init; } = [];
+    public List<MidShiftIntervalDto> MidShiftIntervals { get; init; } = [];
+    public string? ExpectedShiftName { get; init; }
+    public TimeOnly? ExpectedShiftStart { get; init; }
+    public TimeOnly? ExpectedShiftEnd { get; init; }
+    public TimeOnly? ScheduledBreakStart { get; init; }
+    public TimeOnly? ScheduledBreakEnd { get; init; }
+    public bool ScheduledIsBreakPaid { get; init; }
+    public decimal MinuteRate { get; init; }
+    public bool IsPayrollLocked { get; init; }
+    public string? PayrollLockReason { get; init; }
+}
+
+public sealed record TimelinePreviewRequest
+{
+    public List<PunchTimelineItemDto> TimelinePunches { get; init; } = [];
+    public List<IntervalDecisionInput>? IntervalDecisions { get; init; }
+    public bool MarkPresentWithStandardHours { get; init; }
+    public bool MarkDayAbsent { get; init; }
+    public bool ApproveAsNightShift { get; init; }
+    public bool ApproveOvertime { get; init; } = true;
+    public decimal ApprovedMultiplier { get; init; } = 1.5m;
+}
+
+public sealed record TimelinePreviewResponse
+{
+    public TimeOnly? FirstPunchIn { get; init; }
+    public TimeOnly? LastPunchOut { get; init; }
+    public int TotalPunches { get; init; }
+    public int WorkedMinutes { get; init; }
+    public int PaidBreakMinutes { get; init; }
+    public int LateMinutes { get; init; }
+    public int EarlyLeaveMinutes { get; init; }
+    public int UnauthorizedAbsenceMinutes { get; init; }
+    public int AuthorizedPaidAbsenceMinutes { get; init; }
+    public int PayableMinutes { get; init; }
+    public int OvertimeMinutes { get; init; }
+    public bool HasException { get; init; }
+    public string? ExceptionType { get; init; }
+    public bool IsNightShift { get; init; }
+    public List<PunchTimelineItemDto> TimelinePunches { get; init; } = [];
+    public List<MidShiftIntervalDto> MidShiftIntervals { get; init; } = [];
+    public decimal EstimatedUnauthorizedDeduction { get; init; }
 }
 

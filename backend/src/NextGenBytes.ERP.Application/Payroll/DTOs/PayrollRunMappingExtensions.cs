@@ -68,6 +68,8 @@ public static class PayrollRunMappingExtensions
             AbsentDeduction = payslip.AbsentDeduction,
             LateMinutes = payslip.LateMinutes,
             LateDeduction = payslip.LateDeduction,
+            UnauthorizedAbsenceMinutes = payslip.UnauthorizedAbsenceMinutes,
+            UnauthorizedAbsenceDeduction = payslip.UnauthorizedAbsenceDeduction,
             NightShiftsCount = payslip.NightShiftsCount,
             NightShiftMinutes = payslip.NightShiftMinutes,
             NightShiftAmount = payslip.NightShiftAmount,

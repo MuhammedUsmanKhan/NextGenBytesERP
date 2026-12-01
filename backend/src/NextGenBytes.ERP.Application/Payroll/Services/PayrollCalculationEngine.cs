@@ -50,6 +50,7 @@ public sealed class PayrollCalculationEngine : IPayrollCalculationEngine
         }
 
         var lateMinutes = attendance?.LateMinutes ?? 0;
+        var unauthorizedAbsenceMinutes = Math.Max(0, attendance?.UnauthorizedAbsenceMinutes ?? 0);
         var nightShiftsCount = attendance?.NightShiftsCount ?? 0;
         var nightShiftMinutes = attendance?.NightShiftMinutes ?? 0;
 
@@ -71,6 +72,7 @@ public sealed class PayrollCalculationEngine : IPayrollCalculationEngine
         payslip.HolidayDays = holidayDays;
         payslip.TotalPayableDays = totalPayableDays;
         payslip.LateMinutes = lateMinutes;
+        payslip.UnauthorizedAbsenceMinutes = unauthorizedAbsenceMinutes;
         payslip.NightShiftsCount = nightShiftsCount;
         payslip.NightShiftMinutes = nightShiftMinutes;
         payslip.OvertimeMinutes = overtimeMinutes;
@@ -109,9 +111,12 @@ public sealed class PayrollCalculationEngine : IPayrollCalculationEngine
             payslip.AbsentDeduction = 0m;
         }
 
-        // 4. Late Deduction
+        // 4. Late & Unauthorized Mid-Shift / Early-Leave Deductions
         payslip.LateDeduction = lateMinutes > 0 ? lateMinutes * minuteRate : 0m;
-        payslip.TotalDeductions = payslip.AbsentDeduction + payslip.LateDeduction;
+        payslip.UnauthorizedAbsenceDeduction = unauthorizedAbsenceMinutes > 0
+            ? Math.Round(unauthorizedAbsenceMinutes * minuteRate, 2)
+            : 0m;
+        payslip.TotalDeductions = payslip.AbsentDeduction + payslip.LateDeduction + payslip.UnauthorizedAbsenceDeduction;
 
         // 5. Nights & Overtime additions (Multiplied by OvertimeMultiplier, e.g. 1.5)
         var otMultiplier = contract.OvertimeMultiplier > 0 ? contract.OvertimeMultiplier : 1.5m;

@@ -58,6 +58,9 @@ public sealed class ShiftRosterService : IShiftRosterService
                 ShiftEnd = r.ShiftEnd,
                 ShiftDurationMinutes = r.ShiftDurationMinutes,
                 IsOvernightShift = r.IsOvernightShift,
+                BreakStart = r.BreakStart,
+                BreakEnd = r.BreakEnd,
+                IsBreakPaid = r.IsBreakPaid,
                 PayMultiplier = r.PayMultiplier,
                 ExcuseOverlappingDayShift = r.ExcuseOverlappingDayShift,
                 Reason = r.Reason,
@@ -114,6 +117,9 @@ public sealed class ShiftRosterService : IShiftRosterService
                     existing.ShiftEnd = request.ShiftEnd;
                     existing.ShiftDurationMinutes = request.ShiftDurationMinutes;
                     existing.IsOvernightShift = request.IsOvernightShift;
+                    existing.BreakStart = request.BreakStart;
+                    existing.BreakEnd = request.BreakEnd;
+                    existing.IsBreakPaid = request.IsBreakPaid;
                     existing.PayMultiplier = request.PayMultiplier;
                     existing.ExcuseOverlappingDayShift = request.ExcuseOverlappingDayShift;
                     existing.Reason = request.Reason;
@@ -132,6 +138,9 @@ public sealed class ShiftRosterService : IShiftRosterService
                         ShiftEnd = request.ShiftEnd,
                         ShiftDurationMinutes = request.ShiftDurationMinutes,
                         IsOvernightShift = request.IsOvernightShift,
+                        BreakStart = request.BreakStart,
+                        BreakEnd = request.BreakEnd,
+                        IsBreakPaid = request.IsBreakPaid,
                         PayMultiplier = request.PayMultiplier,
                         ExcuseOverlappingDayShift = request.ExcuseOverlappingDayShift,
                         Reason = request.Reason,

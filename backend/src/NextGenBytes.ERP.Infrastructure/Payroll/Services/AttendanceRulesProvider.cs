@@ -58,6 +58,14 @@ public sealed class AttendanceRulesProvider : IAttendanceRulesProvider
         {
             return ApiResponse<AttendanceRulesDto>.Fail("Device gap threshold must be between 10% and 100%.");
         }
+        if (request.DefaultBreakStart.HasValue != request.DefaultBreakEnd.HasValue)
+        {
+            return ApiResponse<AttendanceRulesDto>.Fail("Both default break start and break end times must be provided, or both left empty.");
+        }
+        if (request.DefaultBreakStart.HasValue && request.DefaultBreakStart == request.DefaultBreakEnd)
+        {
+            return ApiResponse<AttendanceRulesDto>.Fail("Default break start and break end times cannot be identical.");
+        }
 
         var entity = await _context.CompanyAttendanceRules.FirstOrDefaultAsync(ct);
 
@@ -84,6 +92,14 @@ public sealed class AttendanceRulesProvider : IAttendanceRulesProvider
         entity.DefaultEarlyDepartureMarginMinutes = request.DefaultEarlyDepartureMarginMinutes > 0 ? request.DefaultEarlyDepartureMarginMinutes : 120;
         entity.DefaultMaxOvertimeMarginMinutes = request.DefaultMaxOvertimeMarginMinutes > 0 ? request.DefaultMaxOvertimeMarginMinutes : 360;
         entity.DeviceGapThresholdPercentage = request.DeviceGapThresholdPercentage;
+        entity.DefaultBreakStart = request.DefaultBreakStart;
+        entity.DefaultBreakEnd = request.DefaultBreakEnd;
+        entity.DefaultIsBreakPaid = request.DefaultIsBreakPaid;
+        entity.MidShiftAbsencePolicy = request.MidShiftAbsencePolicy;
+        entity.EarlyLeavePolicy = request.EarlyLeavePolicy;
+        entity.MinWorkSessionMinutes = request.MinWorkSessionMinutes > 0 ? request.MinWorkSessionMinutes : 10;
+        entity.LivePollCurrentMonthOnly = request.LivePollCurrentMonthOnly;
+        entity.LivePollLookbackDays = Math.Clamp(request.LivePollLookbackDays, 0, 31);
         entity.UpdatedAt = DateTime.UtcNow;
         entity.UpdatedBy = userId;
 
@@ -108,6 +124,14 @@ public sealed class AttendanceRulesProvider : IAttendanceRulesProvider
             DefaultEarlyDepartureMarginMinutes = entity.DefaultEarlyDepartureMarginMinutes,
             DefaultMaxOvertimeMarginMinutes = entity.DefaultMaxOvertimeMarginMinutes,
             DeviceGapThresholdPercentage = entity.DeviceGapThresholdPercentage,
+            DefaultBreakStart = entity.DefaultBreakStart,
+            DefaultBreakEnd = entity.DefaultBreakEnd,
+            DefaultIsBreakPaid = entity.DefaultIsBreakPaid,
+            MidShiftAbsencePolicy = entity.MidShiftAbsencePolicy,
+            EarlyLeavePolicy = entity.EarlyLeavePolicy,
+            MinWorkSessionMinutes = entity.MinWorkSessionMinutes,
+            LivePollCurrentMonthOnly = entity.LivePollCurrentMonthOnly,
+            LivePollLookbackDays = entity.LivePollLookbackDays,
             UpdatedAt = entity.UpdatedAt,
             UpdatedBy = entity.UpdatedBy
         };

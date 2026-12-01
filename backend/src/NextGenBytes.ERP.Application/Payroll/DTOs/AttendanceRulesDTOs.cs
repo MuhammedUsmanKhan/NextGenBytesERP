@@ -40,6 +40,22 @@ public sealed class AttendanceRulesDto
     [Range(10, 100, ErrorMessage = "Device gap threshold must be between 10% and 100%.")]
     public decimal DeviceGapThresholdPercentage { get; init; } = 50.0m;
 
+    public TimeOnly? DefaultBreakStart { get; init; }
+    public TimeOnly? DefaultBreakEnd { get; init; }
+    public bool DefaultIsBreakPaid { get; init; } = true;
+    public NextGenBytes.ERP.Domain.Payroll.Enums.AbsenceHandlingMode MidShiftAbsencePolicy { get; init; } =
+        NextGenBytes.ERP.Domain.Payroll.Enums.AbsenceHandlingMode.RequireHrReview;
+    public NextGenBytes.ERP.Domain.Payroll.Enums.AbsenceHandlingMode EarlyLeavePolicy { get; init; } =
+        NextGenBytes.ERP.Domain.Payroll.Enums.AbsenceHandlingMode.RequireHrReview;
+
+    [Range(1, 120, ErrorMessage = "Minimum work session minutes must be between 1 and 120.")]
+    public int MinWorkSessionMinutes { get; init; } = 10;
+
+    public bool LivePollCurrentMonthOnly { get; init; } = true;
+
+    [Range(0, 31, ErrorMessage = "Live poll lookback days must be between 0 and 31.")]
+    public int LivePollLookbackDays { get; init; } = 3;
+
     public DateTime? UpdatedAt { get; init; }
     public string? UpdatedBy { get; init; }
 }
@@ -78,5 +94,21 @@ public sealed class UpdateAttendanceRulesRequest
 
     [Range(10, 100, ErrorMessage = "Device gap threshold must be between 10% and 100%.")]
     public decimal DeviceGapThresholdPercentage { get; init; } = 50.0m;
+
+    public TimeOnly? DefaultBreakStart { get; init; }
+    public TimeOnly? DefaultBreakEnd { get; init; }
+    public bool DefaultIsBreakPaid { get; init; } = true;
+    public NextGenBytes.ERP.Domain.Payroll.Enums.AbsenceHandlingMode MidShiftAbsencePolicy { get; init; } =
+        NextGenBytes.ERP.Domain.Payroll.Enums.AbsenceHandlingMode.RequireHrReview;
+    public NextGenBytes.ERP.Domain.Payroll.Enums.AbsenceHandlingMode EarlyLeavePolicy { get; init; } =
+        NextGenBytes.ERP.Domain.Payroll.Enums.AbsenceHandlingMode.RequireHrReview;
+
+    [Range(1, 120, ErrorMessage = "Minimum work session minutes must be between 1 and 120.")]
+    public int MinWorkSessionMinutes { get; init; } = 10;
+
+    public bool LivePollCurrentMonthOnly { get; init; } = true;
+
+    [Range(0, 31, ErrorMessage = "Live poll lookback days must be between 0 and 31.")]
+    public int LivePollLookbackDays { get; init; } = 3;
 }
 
