@@ -32,16 +32,17 @@ public sealed class OvertimeCalculationEngine : IOvertimeCalculationEngine
         // 2. Base shift duration
         int shiftDurationMinutes = shift?.ShiftDurationMinutes ?? (int)((contract.DailyShiftHours > 0 ? contract.DailyShiftHours : 10m) * 60m);
 
-        // 3. Determine raw overtime minutes
+        // 3. Determine raw overtime minutes (physical attendance + paid break credit)
         int rawOvertime = 0;
+        int effectiveWorkedMinutes = dailyAttendance.WorkedMinutes + dailyAttendance.PaidBreakMinutes;
         if (dailyAttendance.IsHoliday || dailyAttendance.IsWeekend)
         {
             // Work on off-day is considered overtime
             rawOvertime = dailyAttendance.WorkedMinutes;
         }
-        else if (dailyAttendance.WorkedMinutes > shiftDurationMinutes)
+        else if (effectiveWorkedMinutes > shiftDurationMinutes)
         {
-            rawOvertime = dailyAttendance.WorkedMinutes - shiftDurationMinutes;
+            rawOvertime = effectiveWorkedMinutes - shiftDurationMinutes;
         }
 
         dailyAttendance.OvertimeWorkedMinutes = rawOvertime;

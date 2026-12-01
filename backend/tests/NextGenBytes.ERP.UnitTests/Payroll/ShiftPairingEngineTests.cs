@@ -1101,4 +1101,356 @@ public sealed class ShiftPairingEngineTests
         rec.WorkedMinutes.Should().Be(690);
         rec.OvertimeMinutes.Should().Be(90);
     }
+
+    // =========================================================================
+    // PAYABLE-TIME, FIXED SCHEDULED BREAK & ANOMALY EDGE CASES
+    // =========================================================================
+
+    [Fact]
+    public void Scenario26_ExitInsideFixedPaidBreak_RestoresPayableMinutes_ZeroUnpaid_NoFalseNightShift()
+    {
+        var dayShift9h = new ShiftDefinition
+        {
+            Id = Guid.NewGuid(),
+            Name = "Day 9h",
+            ShiftStart = new TimeOnly(8, 0),
+            ShiftEnd = new TimeOnly(17, 0),
+            ShiftDurationMinutes = 540,
+            IsActive = true
+        };
+        var rules = new AttendanceRulesDto
+        {
+            DefaultBreakStart = new TimeOnly(13, 0),
+            DefaultBreakEnd = new TimeOnly(13, 30),
+            DefaultIsBreakPaid = true,
+            EveningCutoffTime = new TimeOnly(16, 0)
+        };
+
+        var punches = new List<RawPunchLog>
+        {
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 10, 8, 0, 0) },
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 10, 13, 0, 0) },
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 10, 13, 30, 0) },
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 10, 17, 0, 0) }
+        };
+
+        var daily = _sut.PairAndComputeDailyAttendance(punches, [_dayEmployee], [dayShift9h], [], "B26", "tester", rules: rules);
+
+        daily.Should().HaveCount(1);
+        var rec = daily[0];
+        rec.IsNightShift.Should().BeFalse();
+        rec.HasException.Should().BeFalse();
+        rec.WorkedMinutes.Should().Be(510);
+        rec.PaidBreakMinutes.Should().Be(30);
+        rec.PayableMinutes.Should().Be(540);
+        rec.UnauthorizedAbsenceMinutes.Should().Be(0);
+        rec.OvertimeMinutes.Should().Be(0);
+    }
+
+    [Fact]
+    public void Scenario27_EarlyShiftedBreakNotAllowed_FixedWindowFlagsOrAutoDeductsFull30m()
+    {
+        var dayShift9h = new ShiftDefinition
+        {
+            Id = Guid.NewGuid(),
+            Name = "Day 9h",
+            ShiftStart = new TimeOnly(8, 0),
+            ShiftEnd = new TimeOnly(17, 0),
+            ShiftDurationMinutes = 540,
+            IsActive = true
+        };
+        var punches = new List<RawPunchLog>
+        {
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 10, 8, 0, 0) },
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 10, 12, 0, 0) },
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 10, 12, 30, 0) },
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 10, 17, 0, 0) }
+        };
+
+        var hrReviewRules = new AttendanceRulesDto
+        {
+            DefaultBreakStart = new TimeOnly(13, 0),
+            DefaultBreakEnd = new TimeOnly(13, 30),
+            DefaultIsBreakPaid = true,
+            MidShiftAbsencePolicy = AbsenceHandlingMode.RequireHrReview
+        };
+
+        var reviewRes = _sut.PairAndComputeDailyAttendance(punches, [_dayEmployee], [dayShift9h], [], "B27A", "tester", rules: hrReviewRules);
+        reviewRes[0].HasException.Should().BeTrue();
+        reviewRes[0].ExceptionType.Should().Be("MID_SHIFT_EXIT_REVIEW");
+        reviewRes[0].PaidBreakMinutes.Should().Be(0);
+        reviewRes[0].UnauthorizedAbsenceMinutes.Should().Be(0);
+
+        var autoRules = new AttendanceRulesDto
+        {
+            DefaultBreakStart = new TimeOnly(13, 0),
+            DefaultBreakEnd = new TimeOnly(13, 30),
+            DefaultIsBreakPaid = true,
+            MidShiftAbsencePolicy = AbsenceHandlingMode.AutoDeduct
+        };
+        var autoRes = _sut.PairAndComputeDailyAttendance(punches, [_dayEmployee], [dayShift9h], [], "B27B", "tester", rules: autoRules);
+        autoRes[0].HasException.Should().BeFalse();
+        autoRes[0].PaidBreakMinutes.Should().Be(0);
+        autoRes[0].UnauthorizedAbsenceMinutes.Should().Be(30);
+    }
+
+    [Fact]
+    public void Scenario28_BreakOverrun_OnlyExcessMinutesFlaggedOrAutoDeducted()
+    {
+        var dayShift9h = new ShiftDefinition
+        {
+            Id = Guid.NewGuid(),
+            Name = "Day 9h",
+            ShiftStart = new TimeOnly(8, 0),
+            ShiftEnd = new TimeOnly(17, 0),
+            ShiftDurationMinutes = 540,
+            IsActive = true
+        };
+        var punches = new List<RawPunchLog>
+        {
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 10, 8, 0, 0) },
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 10, 13, 0, 0) },
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 10, 13, 45, 0) },
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 10, 17, 0, 0) }
+        };
+        var autoRules = new AttendanceRulesDto
+        {
+            DefaultBreakStart = new TimeOnly(13, 0),
+            DefaultBreakEnd = new TimeOnly(13, 30),
+            DefaultIsBreakPaid = true,
+            MidShiftAbsencePolicy = AbsenceHandlingMode.AutoDeduct
+        };
+
+        var daily = _sut.PairAndComputeDailyAttendance(punches, [_dayEmployee], [dayShift9h], [], "B28", "tester", rules: autoRules);
+        daily[0].WorkedMinutes.Should().Be(495);
+        daily[0].PaidBreakMinutes.Should().Be(30);
+        daily[0].UnauthorizedAbsenceMinutes.Should().Be(15);
+        daily[0].PayableMinutes.Should().Be(525);
+        daily[0].HasException.Should().BeFalse();
+    }
+
+    [Fact]
+    public void Scenario29_BreakPunchWithEveningOvertime_CreditsPaidBreakAndFull60mOvertime()
+    {
+        var dayShift9h = new ShiftDefinition
+        {
+            Id = Guid.NewGuid(),
+            Name = "Day 9h",
+            ShiftStart = new TimeOnly(8, 0),
+            ShiftEnd = new TimeOnly(17, 0),
+            ShiftDurationMinutes = 540,
+            IsActive = true
+        };
+        var rules = new AttendanceRulesDto
+        {
+            DefaultBreakStart = new TimeOnly(13, 0),
+            DefaultBreakEnd = new TimeOnly(13, 30),
+            DefaultIsBreakPaid = true
+        };
+        var punches = new List<RawPunchLog>
+        {
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 10, 8, 0, 0) },
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 10, 13, 0, 0) },
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 10, 13, 30, 0) },
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 10, 18, 0, 0) }
+        };
+
+        var daily = _sut.PairAndComputeDailyAttendance(punches, [_dayEmployee], [dayShift9h], [], "B29", "tester", rules: rules);
+        daily[0].WorkedMinutes.Should().Be(570);
+        daily[0].PaidBreakMinutes.Should().Be(30);
+        daily[0].PayableMinutes.Should().Be(600);
+        daily[0].OvertimeMinutes.Should().Be(60);
+    }
+
+    [Fact]
+    public void Scenario30_MultipleMidShiftGaps_SeparatesBreakCreditAndUnauthorizedAbsence()
+    {
+        var dayShift9h = new ShiftDefinition
+        {
+            Id = Guid.NewGuid(),
+            Name = "Day 9h",
+            ShiftStart = new TimeOnly(8, 0),
+            ShiftEnd = new TimeOnly(17, 0),
+            ShiftDurationMinutes = 540,
+            IsActive = true
+        };
+        var autoRules = new AttendanceRulesDto
+        {
+            DefaultBreakStart = new TimeOnly(13, 0),
+            DefaultBreakEnd = new TimeOnly(13, 30),
+            DefaultIsBreakPaid = true,
+            MidShiftAbsencePolicy = AbsenceHandlingMode.AutoDeduct
+        };
+        var punches = new List<RawPunchLog>
+        {
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 10, 8, 0, 0) },
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 10, 13, 0, 0) },
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 10, 13, 30, 0) },
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 10, 15, 0, 0) },
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 10, 15, 25, 0) },
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 10, 17, 0, 0) }
+        };
+
+        var daily = _sut.PairAndComputeDailyAttendance(punches, [_dayEmployee], [dayShift9h], [], "B30", "tester", rules: autoRules);
+        daily[0].PaidBreakMinutes.Should().Be(30);
+        daily[0].UnauthorizedAbsenceMinutes.Should().Be(25);
+        daily[0].WorkedMinutes.Should().Be(485);
+        daily[0].PayableMinutes.Should().Be(515);
+    }
+
+    [Fact]
+    public void Scenario31_SingleK40ParitySlip_MiniSessionUnderMinThreshold_FlagsAmbiguousSequence()
+    {
+        var dayShift9h = new ShiftDefinition
+        {
+            Id = Guid.NewGuid(),
+            Name = "Day 9h",
+            ShiftStart = new TimeOnly(8, 0),
+            ShiftEnd = new TimeOnly(17, 0),
+            ShiftDurationMinutes = 540,
+            IsActive = true
+        };
+        var rules = new AttendanceRulesDto
+        {
+            DuplicateScanWindowSeconds = 60,
+            MinWorkSessionMinutes = 10,
+            DefaultBreakStart = new TimeOnly(13, 0),
+            DefaultBreakEnd = new TimeOnly(13, 30),
+            DefaultIsBreakPaid = true
+        };
+        // Missed 14:00 OUT causes 16:00, 18:00, 18:02 to invert parity -> 18:00..18:02 is 2m!
+        var punches = new List<RawPunchLog>
+        {
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 10, 8, 0, 0) },
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 10, 13, 0, 0) },
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 10, 13, 30, 0) },
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 10, 16, 0, 0) },
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 10, 18, 0, 0) },
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 10, 18, 2, 0) }
+        };
+
+        var daily = _sut.PairAndComputeDailyAttendance(punches, [_dayEmployee], [dayShift9h], [], "B31", "tester", rules: rules);
+        daily[0].HasException.Should().BeTrue();
+        daily[0].ExceptionType.Should().Be("AMBIGUOUS_PUNCH_SEQUENCE");
+        daily[0].IsBaseWageApproved.Should().BeFalse();
+        daily[0].UnauthorizedAbsenceMinutes.Should().Be(0);
+    }
+
+    [Fact]
+    public void Scenario32_OddThreePunches_FlagsOddPunchSequenceAndHoldsBaseWage()
+    {
+        var punches = new List<RawPunchLog>
+        {
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 10, 8, 0, 0) },
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 10, 13, 0, 0) },
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 10, 13, 30, 0) }
+        };
+
+        var daily = _sut.PairAndComputeDailyAttendance(punches, [_dayEmployee], [_standardDayShift], [], "B32", "tester");
+        daily[0].HasException.Should().BeTrue();
+        daily[0].ExceptionType.Should().Be("ODD_PUNCH_SEQUENCE");
+        daily[0].IsSinglePunchMissing.Should().BeTrue();
+        daily[0].IsBaseWageApproved.Should().BeFalse();
+        daily[0].UnauthorizedAbsenceMinutes.Should().Be(0);
+    }
+
+    [Fact]
+    public void Scenario33_NightShiftIgnoresCompanyDayBreak_AndMidnightBreakBindsAcrossMidnight()
+    {
+        var nightEmp = new Employee { Id = Guid.NewGuid(), Code = "N-BRK", FullName = "Night Worker", Status = "Active" };
+        var nightShift = new ShiftDefinition
+        {
+            Id = Guid.NewGuid(),
+            Name = "Night Shift 10h",
+            ShiftStart = new TimeOnly(20, 0),
+            ShiftEnd = new TimeOnly(6, 0),
+            ShiftDurationMinutes = 600,
+            IsOvernightShift = true,
+            IsActive = true
+        };
+        nightEmp.ShiftDefinition = nightShift;
+        var rules = new AttendanceRulesDto
+        {
+            DefaultBreakStart = new TimeOnly(13, 0),
+            DefaultBreakEnd = new TimeOnly(13, 30),
+            DefaultIsBreakPaid = true,
+            MidShiftAbsencePolicy = AbsenceHandlingMode.AutoDeduct
+        };
+        var punches = new List<RawPunchLog>
+        {
+            new() { EmployeeId = nightEmp.Id, PunchTimestamp = new DateTime(2026, 8, 10, 20, 0, 0) },
+            new() { EmployeeId = nightEmp.Id, PunchTimestamp = new DateTime(2026, 8, 10, 23, 45, 0) },
+            new() { EmployeeId = nightEmp.Id, PunchTimestamp = new DateTime(2026, 8, 11, 0, 15, 0) },
+            new() { EmployeeId = nightEmp.Id, PunchTimestamp = new DateTime(2026, 8, 11, 6, 0, 0) }
+        };
+
+        var daily = _sut.PairAndComputeDailyAttendance(punches, [nightEmp], [nightShift], [], "B33", "tester", rules: rules);
+        daily.Should().HaveCount(1);
+        daily[0].Date.Should().Be(new DateOnly(2026, 8, 10));
+        daily[0].IsNightShift.Should().BeTrue();
+        daily[0].PaidBreakMinutes.Should().Be(0); // Night shifts have NO break
+        daily[0].UnauthorizedAbsenceMinutes.Should().Be(30); // 23:45..00:15 unexcused
+        daily[0].WorkedMinutes.Should().Be(570);
+    }
+
+    [Fact]
+    public void Scenario34_LeftAtScheduledBreakWithoutReturning_AlwaysFlagsEarlyLeaveReview()
+    {
+        var dayShift9h = new ShiftDefinition
+        {
+            Id = Guid.NewGuid(),
+            Name = "Day 9h",
+            ShiftStart = new TimeOnly(8, 0),
+            ShiftEnd = new TimeOnly(17, 0),
+            ShiftDurationMinutes = 540,
+            IsActive = true
+        };
+        var autoRules = new AttendanceRulesDto
+        {
+            DefaultBreakStart = new TimeOnly(13, 0),
+            DefaultBreakEnd = new TimeOnly(13, 30),
+            DefaultIsBreakPaid = true,
+            EarlyLeavePolicy = AbsenceHandlingMode.AutoDeduct
+        };
+        var punches = new List<RawPunchLog>
+        {
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 10, 8, 0, 0) },
+            new() { EmployeeId = _dayEmployee.Id, PunchTimestamp = new DateTime(2026, 8, 10, 13, 0, 0) }
+        };
+
+        var daily = _sut.PairAndComputeDailyAttendance(punches, [_dayEmployee], [dayShift9h], [], "B34", "tester", rules: autoRules);
+        daily[0].HasException.Should().BeTrue();
+        daily[0].ExceptionType.Should().Be("EARLY_LEAVE_REVIEW");
+        daily[0].UnauthorizedAbsenceMinutes.Should().Be(0);
+    }
+
+    [Fact]
+    public void Scenario35_AfternoonShiftSinglePunch1405_ClassifiedAsMissingCheckoutUsingShiftWindow()
+    {
+        var afternoonEmp = new Employee { Id = Guid.NewGuid(), Code = "EMP-AFT", FullName = "Afternoon Worker", Status = "Active" };
+        var afternoonShift = new ShiftDefinition
+        {
+            Id = Guid.NewGuid(),
+            Name = "Afternoon Shift",
+            ShiftStart = new TimeOnly(14, 0),
+            ShiftEnd = new TimeOnly(22, 0),
+            ShiftDurationMinutes = 480,
+            EarlyArrivalMarginMinutes = 120,
+            LateArrivalMarginMinutes = 120,
+            EarlyDepartureMarginMinutes = 120,
+            MaxOvertimeMarginMinutes = 240,
+            IsActive = true
+        };
+        afternoonEmp.ShiftDefinition = afternoonShift;
+
+        var punches = new List<RawPunchLog>
+        {
+            new() { EmployeeId = afternoonEmp.Id, PunchTimestamp = new DateTime(2026, 8, 10, 14, 5, 0) }
+        };
+
+        var daily = _sut.PairAndComputeDailyAttendance(punches, [afternoonEmp], [afternoonShift], [], "B35", "tester");
+        daily[0].ExceptionType.Should().Be("MISSING_CHECKOUT");
+        daily[0].FirstPunchIn.Should().Be(new TimeOnly(14, 5));
+        daily[0].LastPunchOut.Should().BeNull();
+    }
 }

@@ -22,7 +22,10 @@ public sealed class ShiftPairingEngine : IShiftPairingEngine
         int EarlyArrivalMarginMinutes = 120,
         int LateArrivalMarginMinutes = 120,
         int EarlyDepartureMarginMinutes = 120,
-        int MaxOvertimeMarginMinutes = 360);
+        int MaxOvertimeMarginMinutes = 360,
+        TimeOnly? BreakStart = null,
+        TimeOnly? BreakEnd = null,
+        bool? IsBreakPaid = null);
 
     public List<DailyAttendance> PairAndComputeDailyAttendance(
         List<RawPunchLog> punches,
@@ -113,14 +116,21 @@ public sealed class ShiftPairingEngine : IShiftPairingEngine
 
                 if (punchesByShiftDate.TryGetValue(prevDate, out var prevAssignedPunches) && prevAssignedPunches.Count > 0)
                 {
-                    // Check if previous shift date has an open (unpaired) check-in
+                    // Check if previous shift date has an open (unpaired) check-in OR
+                    // scheduled overnight shift had a midnight break-out before shift end.
                     bool hasOpenPunch = prevAssignedPunches.Count % 2 != 0;
+                    var lastPrevPunch = prevAssignedPunches[^1];
+                    var lastPrevTime = TimeOnly.FromDateTime(lastPrevPunch.PunchTimestamp);
+                    var prevShiftEndDt = punchDate.ToDateTime(prevShift.ShiftEnd);
+                    var elapsedFromLastExitHours = (ts - lastPrevPunch.PunchTimestamp).TotalHours;
 
-                    if (hasOpenPunch)
+                    bool isNightBreakReturn = prevShift.IsOvernightShift && !hasOpenPunch &&
+                        lastPrevPunch.PunchTimestamp < prevShiftEndDt.AddMinutes(-prevShift.EarlyDepartureMarginMinutes) &&
+                        elapsedFromLastExitHours > 0 && elapsedFromLastExitHours <= 4.0 &&
+                        ts <= prevShiftEndDt.AddMinutes(prevShift.MaxOvertimeMarginMinutes);
+
+                    if (hasOpenPunch || isNightBreakReturn)
                     {
-                        var lastPrevPunch = prevAssignedPunches[^1];
-                        var lastPrevTime = TimeOnly.FromDateTime(lastPrevPunch.PunchTimestamp);
-
                         // Condition A: Is the previous open punch an overnight or continuous check-in?
                         bool isNightCheckin = false;
                         if (prevShift.IsOvernightShift)
@@ -195,20 +205,18 @@ public sealed class ShiftPairingEngine : IShiftPairingEngine
             {
                 var resolvedShift = ResolveShiftFast(emp, shiftDate, rosterLookup, activeDeptShifts, defaultActiveShift, effectiveRules);
 
-                // Detect if prior shift date was an overnight double-duty session
-                int effectiveShiftDuration = resolvedShift.ShiftDurationMinutes;
+                // Detect if prior shift date was an overnight / double-duty session (exclude normal 4-punch day lunch breaks)
                 bool isPostNightGateShift = false;
                 var prevDate = shiftDate.AddDays(-1);
                 if (!resolvedShift.IsRoster && punchesByShiftDate.TryGetValue(prevDate, out var prevDayPunches) && prevDayPunches.Count > 0)
                 {
                     var prevFirst = prevDayPunches.First().PunchTimestamp;
                     var prevLast = prevDayPunches.Last().PunchTimestamp;
-                    if (prevLast.Date > prevFirst.Date || prevDayPunches.Count >= 4)
+                    if (prevLast.Date > prevFirst.Date ||
+                        (prevDayPunches.Count >= 4 &&
+                         prevLast.TimeOfDay >= effectiveRules.EveningCutoffTime.ToTimeSpan() &&
+                         (prevLast - prevFirst).TotalHours >= 11.5))
                     {
-                        // Factory Post-Night Gate Rule:
-                        // 4 hours (08:00 to 12:00) serves as the presence gate to be marked PRESENT.
-                        // Any work beyond 4 hours (240 mins) automatically credits as Overtime!
-                        effectiveShiftDuration = 240; // 4 hours
                         isPostNightGateShift = true;
                     }
                 }
@@ -225,237 +233,80 @@ public sealed class ShiftPairingEngine : IShiftPairingEngine
                     CreatedBy = userId
                 };
 
-                var firstPunch = dayPunches.First().PunchTimestamp;
-                var lastPunch = dayPunches.Last().PunchTimestamp;
-
-                var firstTime = TimeOnly.FromDateTime(firstPunch);
-                var lastTime = TimeOnly.FromDateTime(lastPunch);
-
-                daily.FirstPunchIn = firstTime;
-                daily.LastPunchOut = lastTime;
-
                 // Calendar Rest / Holiday Checks
                 var dayOfWeek = shiftDate.DayOfWeek;
                 var isRestDay = dayOfWeek == DayOfWeek.Sunday;
                 var matchingHoliday = holidays.FirstOrDefault(h => h.Date == shiftDate || (h.IsRecurringYearly && h.Date.Month == shiftDate.Month && h.Date.Day == shiftDate.Day));
 
-                if (matchingHoliday != null)
+                bool isHoliday = matchingHoliday != null;
+                bool isWeekend = !isHoliday && isRestDay;
+
+                var timeline = AttendanceTimelineEvaluator.BuildInitialTimeline(dayPunches);
+                var eval = AttendanceTimelineEvaluator.Evaluate(
+                    shiftDate,
+                    resolvedShift,
+                    effectiveRules,
+                    timeline,
+                    isWeekend: isWeekend,
+                    isHoliday: isHoliday,
+                    isDay2PostNightGate: isPostNightGateShift,
+                    hasManualTimelineOverride: false);
+
+                daily.FirstPunchIn = eval.FirstPunchIn;
+                daily.LastPunchOut = eval.LastPunchOut;
+                daily.TotalPunches = eval.TotalPunches;
+                daily.WorkedMinutes = eval.WorkedMinutes;
+                daily.PaidBreakMinutes = eval.PaidBreakMinutes;
+                daily.LateMinutes = eval.LateMinutes;
+                daily.EarlyLeaveMinutes = eval.EarlyLeaveMinutes;
+                daily.UnauthorizedAbsenceMinutes = eval.UnauthorizedAbsenceMinutes;
+                daily.AuthorizedPaidAbsenceMinutes = eval.AuthorizedPaidAbsenceMinutes;
+                daily.PayableMinutes = eval.PayableMinutes;
+                daily.OvertimeMinutes = eval.OvertimeMinutes;
+                daily.IsNightShift = eval.IsNightShift;
+                daily.IsAbsent = eval.IsAbsent;
+                daily.IsWeekend = eval.IsWeekend;
+                daily.IsHoliday = eval.IsHoliday;
+                daily.IsExcusedPostNightRest = eval.IsExcusedPostNightRest;
+                daily.HasException = eval.HasException;
+                daily.IsSinglePunchMissing = eval.IsSinglePunchMissing;
+                daily.ExceptionType = eval.ExceptionType;
+                daily.IsBaseWageApproved = eval.IsBaseWageApproved;
+                daily.IsOvertimeApproved = eval.IsOvertimeApproved;
+                daily.PendingOvertimeMinutes = eval.PendingOvertimeMinutes;
+                daily.ShiftPayMultiplier = eval.ShiftPayMultiplier;
+                daily.PendingPayMultiplier = eval.PendingPayMultiplier;
+                daily.PunchTimelineJson = AttendanceTimelineEvaluator.SerializeTimeline(eval.TimelinePunches);
+                daily.MidShiftIntervalsJson = AttendanceTimelineEvaluator.SerializeIntervals(eval.MidShiftIntervals);
+                daily.HasManualTimelineOverride = false;
+
+                if (eval.ExceptionType is "MISSING_CHECKOUT" or "MISSING_CHECKIN" && eval.TotalPunches == 1)
                 {
-                    daily.IsHoliday = true;
+                    var loneTime = eval.FirstPunchIn ?? eval.LastPunchOut;
+                    daily.ResolutionNotes = eval.ExceptionType == "MISSING_CHECKOUT"
+                        ? $"Checked in at {loneTime:HH:mm} but missing check-out. Base wage held pending supervisor resolution."
+                        : $"Checked out at {loneTime:HH:mm} but missing check-in. Base wage held pending supervisor resolution.";
                 }
-                else if (isRestDay)
+                else if (eval.ExceptionType == "ODD_PUNCH_SEQUENCE")
                 {
-                    daily.IsWeekend = true;
+                    daily.ResolutionNotes = $"Odd biometric sequence ({eval.TotalPunches} punches). Base wage held pending HR timeline resolution.";
                 }
-
-                // Check for single punch day (Missing Checkout or Missing Checkin)
-                if (dayPunches.Count == 1)
+                else if (eval.ExceptionType == "AMBIGUOUS_PUNCH_SEQUENCE")
                 {
-                    daily.HasException = true;
-                    daily.IsSinglePunchMissing = true;
-                    daily.WorkedMinutes = 0;
-                    daily.OvertimeMinutes = 0;
-                    daily.IsAbsent = false; // A worked single-punch day is NOT an absence!
-                    daily.IsBaseWageApproved = false;
-
-                    var loneTime = TimeOnly.FromDateTime(dayPunches[0].PunchTimestamp);
-
-                    if (loneTime < effectiveRules.MorningCutoffTime)
-                    {
-                        // Lone morning punch -> Checked in, missing checkout
-                        daily.FirstPunchIn = loneTime;
-                        daily.LastPunchOut = null;
-                        daily.ExceptionType = "MISSING_CHECKOUT";
-                        daily.ResolutionNotes = $"Checked in at {loneTime:HH:mm} but missing check-out. Base wage held pending supervisor resolution.";
-
-                        // Late is computed ONLY from arrival time in In window
-                        daily.LateMinutes = ComputeLateMinutes(loneTime, resolvedShift.ShiftStart, resolvedShift.GraceLateMinutes, resolvedShift.GraceMode);
-                    }
-                    else
-                    {
-                        // Lone evening punch -> Checked out, missing morning checkin
-                        daily.FirstPunchIn = null;
-                        daily.LastPunchOut = loneTime;
-                        daily.ExceptionType = "MISSING_CHECKIN";
-                        daily.ResolutionNotes = $"Checked out at {loneTime:HH:mm} but missing check-in. Base wage held pending supervisor resolution.";
-
-                        // CRITICAL: Evening punch must NEVER produce ~600 late minutes!
-                        daily.LateMinutes = 0;
-                    }
-
-                    if (resolvedShift.IsRoster)
-                    {
-                        daily.ShiftPayMultiplier = resolvedShift.PayMultiplier;
-                        daily.IsNightShift = resolvedShift.IsOvernightShift;
-                    }
-                    else
-                    {
-                        daily.IsNightShift = resolvedShift.IsOvernightShift;
-                    }
-
-                    result.Add(daily);
-                    continue;
+                    daily.ResolutionNotes = "Suspicious short/mismatched biometric sequence detected (< min session threshold). Held pending HR timeline reconstruction.";
                 }
-
-                // Paired session calculation (2 or more punches)
-                int totalWorkedMinutes = 0;
-                if (dayPunches.Count >= 4 && dayPunches.Count % 2 == 0)
+                else if (eval.ExceptionType == "MID_SHIFT_EXIT_REVIEW")
                 {
-                    for (int i = 0; i < dayPunches.Count - 1; i += 2)
-                    {
-                        var sessionDuration = (int)(dayPunches[i + 1].PunchTimestamp - dayPunches[i].PunchTimestamp).TotalMinutes;
-                        if (sessionDuration > 0)
-                        {
-                            totalWorkedMinutes += sessionDuration;
-                        }
-                    }
+                    int pendingMins = eval.MidShiftIntervals.Where(i => i.Status == "PendingReview").Sum(i => i.ExcessMinutes);
+                    daily.ResolutionNotes = $"Unscheduled mid-shift/break excess absence ({pendingMins} mins) pending HR review.";
+                }
+                else if (eval.ExceptionType == "EARLY_LEAVE_REVIEW")
+                {
+                    daily.ResolutionNotes = $"Early departure ({eval.EarlyLeaveMinutes} mins before shift end) pending HR review.";
                 }
                 else
                 {
-                    totalWorkedMinutes = (int)(lastPunch - firstPunch).TotalMinutes;
-                }
-
-                daily.WorkedMinutes = Math.Max(0, totalWorkedMinutes);
-                daily.IsBaseWageApproved = true;
-
-                if (resolvedShift.IsRoster && resolvedShift.RosterAssignment != null)
-                {
-                    // --- Case A: SCHEDULED TEMPORARY SHIFT ---
-                    daily.ShiftPayMultiplier = resolvedShift.PayMultiplier;
-                    daily.IsNightShift = resolvedShift.IsOvernightShift;
-                    daily.IsOvertimeApproved = true;
-
-                    daily.LateMinutes = ComputeLateMinutes(firstTime, resolvedShift.ShiftStart, resolvedShift.GraceLateMinutes, resolvedShift.GraceMode);
-
-                    // Check if punches exceed scheduled shift duration
-                    if (daily.WorkedMinutes > resolvedShift.ShiftDurationMinutes)
-                    {
-                        var extraMins = daily.WorkedMinutes - resolvedShift.ShiftDurationMinutes;
-                        if (extraMins > effectiveRules.OvertimeThresholdMinutes)
-                        {
-                            daily.OvertimeMinutes = extraMins;
-                            daily.HasException = true;
-                            daily.ExceptionType = "EXTRA_HOURS_OVERTIME";
-                            daily.ResolutionNotes = $"Punched out {extraMins} mins after scheduled shift end ({resolvedShift.ShiftEnd:HH:mm}). Overtime pending supervisor sign-off.";
-                            daily.IsOvertimeApproved = false;
-                            daily.PendingOvertimeMinutes = extraMins;
-                        }
-                    }
-                }
-                else
-                {
-                    // --- Case B: BASELINE DAY SHIFT, OVERNIGHT SHIFT, OR UNSCHEDULED NIGHT SHIFT ---
-                    
-                    // Check if a night-scheduled employee punched strictly during daytime
-                    if (resolvedShift.IsOvernightShift && firstTime < effectiveRules.MorningCutoffTime && lastTime >= effectiveRules.MorningCutoffTime && (lastPunch.Date == firstPunch.Date))
-                    {
-                        daily.IsNightShift = false;
-                        daily.HasException = true;
-                        daily.ExceptionType = "SHIFT_MISMATCH";
-                        daily.ResolutionNotes = $"Employee was scheduled for overnight shift {resolvedShift.ShiftStart:HH:mm}-{resolvedShift.ShiftEnd:HH:mm} but punched in daytime {firstTime:HH:mm}-{lastTime:HH:mm}. Flagged for review.";
-                        daily.IsOvertimeApproved = false;
-                        daily.LateMinutes = 0;
-                    }
-                    else if (resolvedShift.IsOvernightShift)
-                    {
-                        // Scheduled overnight shift (employee override or department shift)
-                        daily.IsNightShift = true;
-                        daily.LateMinutes = ComputeLateMinutes(firstTime, resolvedShift.ShiftStart, resolvedShift.GraceLateMinutes, resolvedShift.GraceMode);
-
-                        if (daily.WorkedMinutes > resolvedShift.ShiftDurationMinutes)
-                        {
-                            var extraMins = daily.WorkedMinutes - resolvedShift.ShiftDurationMinutes;
-                            if (extraMins >= effectiveRules.OvertimeThresholdMinutes)
-                            {
-                                daily.OvertimeMinutes = extraMins;
-                            }
-                        }
-                    }
-                    else if (firstTime >= effectiveRules.EveningCutoffTime || firstTime < new TimeOnly(5, 0))
-                    {
-                        // Unscheduled Night Punch! Flag for supervisor approval
-                        daily.IsNightShift = true;
-                        daily.HasException = true;
-                        daily.ExceptionType = "UNSCHEDULED_NIGHT_SHIFT";
-                        daily.ResolutionNotes = "Overnight shift worked without prior duty roster assignment. Pending supervisor approval.";
-                        daily.ShiftPayMultiplier = null; // Hold multiplier until supervisor approves
-                        daily.PendingPayMultiplier = 1.5m;
-                        daily.PendingOvertimeMinutes = daily.WorkedMinutes;
-                        daily.IsOvertimeApproved = false;
-                    }
-                    else
-                    {
-                        // Standard daytime shift (or continuous multi-session day + night)
-                        if (lastPunch.Date > firstPunch.Date || (dayPunches.Count >= 4 && lastPunch.TimeOfDay >= effectiveRules.EveningCutoffTime.ToTimeSpan()))
-                        {
-                            // Shift extended overnight across midnight or has an evening night session!
-                            daily.IsNightShift = true;
-
-                            if (!resolvedShift.IsRoster)
-                            {
-                                daily.HasException = true;
-                                daily.ExceptionType = "UNSCHEDULED_NIGHT_SHIFT";
-                                var dayIn = dayPunches[0].PunchTimestamp.ToString("HH:mm");
-                                var dayOut = dayPunches.Count >= 2 ? dayPunches[1].PunchTimestamp.ToString("HH:mm") : "--:--";
-                                var nightIn = dayPunches.Count >= 3 ? dayPunches[2].PunchTimestamp.ToString("HH:mm") : "--:--";
-                                var nightOut = dayPunches.Count >= 4 ? dayPunches[3].PunchTimestamp.ToString("HH:mm") : lastTime.ToString("HH:mm");
-                                daily.ResolutionNotes = $"Day: {dayIn} - {dayOut} | Night: {nightIn} - {nightOut}. Continuous double-duty / overnight shift worked without prior duty roster assignment. Pending supervisor approval.";
-                                daily.ShiftPayMultiplier = null;
-                                daily.PendingPayMultiplier = 1.5m;
-                                daily.IsOvertimeApproved = false;
-                            }
-                        }
-                        else
-                        {
-                            daily.IsNightShift = false;
-                        }
-
-                        daily.LateMinutes = ComputeLateMinutes(firstTime, resolvedShift.ShiftStart, resolvedShift.GraceLateMinutes, resolvedShift.GraceMode);
-
-                        if (lastPunch.Date == firstPunch.Date && lastTime < resolvedShift.ShiftEnd && !isPostNightGateShift)
-                        {
-                            daily.EarlyLeaveMinutes = (int)(resolvedShift.ShiftEnd - lastTime).TotalMinutes;
-                        }
-                        else if (isPostNightGateShift && lastPunch.Date == firstPunch.Date && lastTime < resolvedShift.ShiftStart.AddMinutes(effectiveShiftDuration))
-                        {
-                            daily.EarlyLeaveMinutes = (int)(resolvedShift.ShiftStart.AddMinutes(effectiveShiftDuration) - lastTime).TotalMinutes;
-                        }
-
-                        if (isPostNightGateShift)
-                        {
-                            daily.ResolutionNotes = "Post-double-duty presence gate applied (4h base). Excess hours credited as Overtime.";
-                        }
-
-                        if (daily.IsHoliday || daily.IsWeekend)
-                        {
-                            daily.OvertimeMinutes = daily.WorkedMinutes;
-                            if (!daily.IsOvertimeApproved)
-                            {
-                                daily.PendingOvertimeMinutes = daily.WorkedMinutes;
-                            }
-                        }
-                        else if (daily.WorkedMinutes > effectiveShiftDuration)
-                        {
-                            var extraMins = daily.WorkedMinutes - effectiveShiftDuration;
-                            if (extraMins >= effectiveRules.OvertimeThresholdMinutes)
-                            {
-                                daily.OvertimeMinutes = extraMins;
-                                if (!daily.IsOvertimeApproved)
-                                {
-                                    daily.PendingOvertimeMinutes = extraMins;
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if (dayPunches.Count >= 4 && string.IsNullOrEmpty(daily.ResolutionNotes))
-                {
-                    var dIn = dayPunches[0].PunchTimestamp.ToString("HH:mm");
-                    var dOut = dayPunches[1].PunchTimestamp.ToString("HH:mm");
-                    var nIn = dayPunches[2].PunchTimestamp.ToString("HH:mm");
-                    var nOut = dayPunches[3].PunchTimestamp.ToString("HH:mm");
-                    daily.ResolutionNotes = $"Day: {dIn} - {dOut} | Night: {nIn} - {nOut}";
+                    daily.ResolutionNotes = eval.SuggestedNotes;
                 }
 
                 result.Add(daily);
@@ -526,7 +377,10 @@ public sealed class ShiftPairingEngine : IShiftPairingEngine
                 EarlyArrivalMarginMinutes: roster.EarlyArrivalMarginMinutes ?? rules.DefaultEarlyArrivalMarginMinutes,
                 LateArrivalMarginMinutes: roster.LateArrivalMarginMinutes ?? rules.DefaultLateArrivalMarginMinutes,
                 EarlyDepartureMarginMinutes: roster.EarlyDepartureMarginMinutes ?? rules.DefaultEarlyDepartureMarginMinutes,
-                MaxOvertimeMarginMinutes: roster.MaxOvertimeMarginMinutes ?? rules.DefaultMaxOvertimeMarginMinutes);
+                MaxOvertimeMarginMinutes: roster.MaxOvertimeMarginMinutes ?? rules.DefaultMaxOvertimeMarginMinutes,
+                BreakStart: roster.BreakStart,
+                BreakEnd: roster.BreakEnd,
+                IsBreakPaid: roster.IsBreakPaid);
         }
 
         ShiftDefinition? deptShift = null;
@@ -556,7 +410,10 @@ public sealed class ShiftPairingEngine : IShiftPairingEngine
             EarlyArrivalMarginMinutes: baseShift.EarlyArrivalMarginMinutes > 0 ? baseShift.EarlyArrivalMarginMinutes : rules.DefaultEarlyArrivalMarginMinutes,
             LateArrivalMarginMinutes: baseShift.LateArrivalMarginMinutes > 0 ? baseShift.LateArrivalMarginMinutes : rules.DefaultLateArrivalMarginMinutes,
             EarlyDepartureMarginMinutes: baseShift.EarlyDepartureMarginMinutes > 0 ? baseShift.EarlyDepartureMarginMinutes : rules.DefaultEarlyDepartureMarginMinutes,
-            MaxOvertimeMarginMinutes: baseShift.MaxOvertimeMarginMinutes > 0 ? baseShift.MaxOvertimeMarginMinutes : rules.DefaultMaxOvertimeMarginMinutes);
+            MaxOvertimeMarginMinutes: baseShift.MaxOvertimeMarginMinutes > 0 ? baseShift.MaxOvertimeMarginMinutes : rules.DefaultMaxOvertimeMarginMinutes,
+            BreakStart: baseShift.BreakStart,
+            BreakEnd: baseShift.BreakEnd,
+            IsBreakPaid: baseShift.IsBreakPaid);
     }
 
     public static ResolvedShift ResolveShift(
@@ -584,7 +441,10 @@ public sealed class ShiftPairingEngine : IShiftPairingEngine
                 EarlyArrivalMarginMinutes: roster.EarlyArrivalMarginMinutes ?? rules.DefaultEarlyArrivalMarginMinutes,
                 LateArrivalMarginMinutes: roster.LateArrivalMarginMinutes ?? rules.DefaultLateArrivalMarginMinutes,
                 EarlyDepartureMarginMinutes: roster.EarlyDepartureMarginMinutes ?? rules.DefaultEarlyDepartureMarginMinutes,
-                MaxOvertimeMarginMinutes: roster.MaxOvertimeMarginMinutes ?? rules.DefaultMaxOvertimeMarginMinutes);
+                MaxOvertimeMarginMinutes: roster.MaxOvertimeMarginMinutes ?? rules.DefaultMaxOvertimeMarginMinutes,
+                BreakStart: roster.BreakStart,
+                BreakEnd: roster.BreakEnd,
+                IsBreakPaid: roster.IsBreakPaid);
         }
 
         // 2. Employee Individual Shift Override
@@ -626,7 +486,10 @@ public sealed class ShiftPairingEngine : IShiftPairingEngine
             EarlyArrivalMarginMinutes: baseShift.EarlyArrivalMarginMinutes > 0 ? baseShift.EarlyArrivalMarginMinutes : rules.DefaultEarlyArrivalMarginMinutes,
             LateArrivalMarginMinutes: baseShift.LateArrivalMarginMinutes > 0 ? baseShift.LateArrivalMarginMinutes : rules.DefaultLateArrivalMarginMinutes,
             EarlyDepartureMarginMinutes: baseShift.EarlyDepartureMarginMinutes > 0 ? baseShift.EarlyDepartureMarginMinutes : rules.DefaultEarlyDepartureMarginMinutes,
-            MaxOvertimeMarginMinutes: baseShift.MaxOvertimeMarginMinutes > 0 ? baseShift.MaxOvertimeMarginMinutes : rules.DefaultMaxOvertimeMarginMinutes);
+            MaxOvertimeMarginMinutes: baseShift.MaxOvertimeMarginMinutes > 0 ? baseShift.MaxOvertimeMarginMinutes : rules.DefaultMaxOvertimeMarginMinutes,
+            BreakStart: baseShift.BreakStart,
+            BreakEnd: baseShift.BreakEnd,
+            IsBreakPaid: baseShift.IsBreakPaid);
     }
 
     public static int ComputeLateMinutes(TimeOnly punchIn, TimeOnly shiftStart, int graceMinutes, GraceDeductionMode graceMode)
