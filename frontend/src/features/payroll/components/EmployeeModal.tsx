@@ -481,8 +481,10 @@ export default function EmployeeModal({
                         max="24"
                         step="0.5"
                         value={dailyShiftHours}
-                        onChange={(e) => setDailyShiftHours(Number(e.target.value))}
-                        className="w-full text-sm rounded-lg border border-slate-200 bg-white px-3 py-2 text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-emerald-500 font-mono"
+                        disabled
+                        readOnly
+                        title="Shift Hours / Day is locked for now"
+                        className="w-full text-sm rounded-lg border border-slate-200 bg-slate-100 px-3 py-2 text-slate-500 cursor-not-allowed font-mono"
                       />
                       <span className="text-[10px] text-slate-400">Office: 9h (16,200m) | Labor: 10h (18,000m)</span>
                     </div>
