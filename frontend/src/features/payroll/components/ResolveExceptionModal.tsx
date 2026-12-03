@@ -20,6 +20,7 @@ import {
   usePreviewDailyTimeline,
   useResolveAttendanceException,
 } from "../hooks/useBiometricAttendance"
+import { formatTime12h } from "@/lib/time-format"
 import type {
   AttendanceExceptionDto,
   IntervalDecisionInput,
@@ -47,6 +48,14 @@ function formatDuration(mins: number): string {
   const h = Math.floor(Math.max(0, mins) / 60)
   const m = Math.max(0, mins) % 60
   return h > 0 ? `${h}h ${m}m` : `${m}m`
+}
+
+function formatRawScanTimestamp(isoOrDt: string): string {
+  const local = toLocalDateTimeInputValue(isoOrDt)
+  if (!local) return isoOrDt
+  const [datePart, timePart] = local.split("T")
+  if (!datePart || !timePart) return local.replace("T", " ")
+  return `${datePart} ${formatTime12h(timePart)}`
 }
 
 export default function ResolveExceptionModal({ isOpen, onClose, exception }: Props) {
@@ -79,7 +88,7 @@ export default function ResolveExceptionModal({ isOpen, onClose, exception }: Pr
     setApproveNightShift(
       exception.exceptionType === "UNSCHEDULED_NIGHT_SHIFT" || Boolean(exception.isNightShift)
     )
-    setApproveOvertime(exception.exceptionType !== "EXTRA_HOURS_OVERTIME")
+    setApproveOvertime(false)
     setMultiplier(1.5)
     setNotes(exception.resolutionNotes || "")
     setPreview(null)
@@ -124,7 +133,8 @@ export default function ResolveExceptionModal({ isOpen, onClose, exception }: Pr
     nextStd = markPresentWithStdHours,
     nextAbsent = markDayAbsent,
     nextNight = approveNightShift,
-    nextOt = approveOvertime
+    nextOt = approveOvertime,
+    nextMultiplier = multiplier
   ) => {
     if (!dailyId) return
     setPreviewError(null)
@@ -138,7 +148,7 @@ export default function ResolveExceptionModal({ isOpen, onClose, exception }: Pr
           markDayAbsent: nextAbsent,
           approveAsNightShift: nextNight,
           approveOvertime: nextOt,
-          approvedMultiplier: multiplier,
+          approvedMultiplier: nextNight ? nextMultiplier : undefined,
         },
       })
       setPreview(res)
@@ -340,7 +350,7 @@ export default function ResolveExceptionModal({ isOpen, onClose, exception }: Pr
               </span>
               {timelineDetail?.scheduledBreakStart && timelineDetail?.scheduledBreakEnd ? (
                 <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-sky-100 text-sky-800 border border-sky-200">
-                  Fixed Break: {timelineDetail.scheduledBreakStart.substring(0, 5)}–{timelineDetail.scheduledBreakEnd.substring(0, 5)}{" "}
+                  Fixed Break: {formatTime12h(timelineDetail.scheduledBreakStart)}–{formatTime12h(timelineDetail.scheduledBreakEnd)}{" "}
                   ({timelineDetail.scheduledIsBreakPaid ? "Paid" : "Unpaid"})
                 </span>
               ) : (
@@ -364,7 +374,7 @@ export default function ResolveExceptionModal({ isOpen, onClose, exception }: Pr
                     }`}
                   >
                     <Clock className="w-3 h-3 text-slate-400" />
-                    <strong>{toLocalDateTimeInputValue(raw.punchTimestamp).replace("T", " ")}</strong>
+                    <strong>{formatRawScanTimestamp(raw.punchTimestamp)}</strong>
                     <span className="text-[10px] text-slate-500">({raw.punchStateLabel})</span>
                   </span>
                 ))}
@@ -626,87 +636,141 @@ export default function ResolveExceptionModal({ isOpen, onClose, exception }: Pr
 
           {/* Step 3: Special Overrides & Live Calculation Preview */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5 text-xs">
-              <div className="font-bold text-slate-800">Quick Overrides & Shift Flags</div>
-              <label className="flex items-center gap-2 cursor-pointer text-slate-700">
-                <input
-                  type="checkbox"
-                  disabled={isLocked}
-                  checked={markPresentWithStdHours}
-                  onChange={(e) => {
-                    const checked = e.target.checked
-                    setMarkPresentWithStdHours(checked)
-                    if (checked) setMarkDayAbsent(false)
-                    handleRunPreview(timelinePunches, intervalDecisionsList, checked, false)
-                  }}
-                  className="rounded border-slate-300 text-blue-600"
-                />
-                <span className="font-medium">Mark Present with Full Standard Shift Hours</span>
-              </label>
+            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3 text-xs">
+              <div className="font-bold text-slate-900">Day Resolution Mode &amp; Shift Flags</div>
 
-              <label className="flex items-center gap-2 cursor-pointer text-rose-700">
-                <input
-                  type="checkbox"
-                  disabled={isLocked}
-                  checked={markDayAbsent}
-                  onChange={(e) => {
-                    const checked = e.target.checked
-                    setMarkDayAbsent(checked)
-                    if (checked) setMarkPresentWithStdHours(false)
-                    handleRunPreview(timelinePunches, intervalDecisionsList, false, checked)
-                  }}
-                  className="rounded border-slate-300 text-rose-600"
-                />
-                <span className="font-medium">Mark Entire Day as Absent (ignore all scans)</span>
-              </label>
-
-              <label className="flex items-center gap-2 cursor-pointer text-slate-700">
-                <input
-                  type="checkbox"
-                  disabled={isLocked}
-                  checked={approveNightShift}
-                  onChange={(e) => {
-                    const checked = e.target.checked
-                    setApproveNightShift(checked)
-                    handleRunPreview(timelinePunches, intervalDecisionsList, markPresentWithStdHours, markDayAbsent, checked)
-                  }}
-                  className="rounded border-slate-300 text-indigo-600"
-                />
-                <Moon className="w-3.5 h-3.5 text-indigo-600" />
-                <span className="font-medium">Count as Night Shift ({multiplier}× multiplier)</span>
-              </label>
-
-              {approveNightShift && (
-                <div className="pl-6 flex items-center gap-2">
-                  <span className="text-[11px] text-slate-600">Multiplier:</span>
-                  <select
+              <fieldset className="space-y-2" aria-label="Day resolution mode">
+                <legend className="text-[11px] font-semibold uppercase tracking-wider text-slate-600 mb-1">
+                  Day Resolution Mode
+                </legend>
+                <label className="flex items-start gap-2 cursor-pointer text-slate-800">
+                  <input
+                    type="radio"
+                    name="day-resolution-mode"
                     disabled={isLocked}
-                    value={multiplier}
-                    onChange={(e) => setMultiplier(Number(e.target.value))}
-                    className="px-2 py-1 rounded-lg border border-indigo-200 bg-white font-mono text-xs"
-                  >
-                    <option value={1.5}>1.5× (Standard)</option>
-                    <option value={2.0}>2.0× (Double)</option>
-                    <option value={1.0}>1.0× (Base Flat)</option>
-                  </select>
-                </div>
-              )}
+                    checked={!markPresentWithStdHours && !markDayAbsent}
+                    onChange={() => {
+                      setMarkPresentWithStdHours(false)
+                      setMarkDayAbsent(false)
+                      handleRunPreview(timelinePunches, intervalDecisionsList, false, false, approveNightShift, approveOvertime)
+                    }}
+                    className="mt-0.5 border-slate-300 text-blue-600 focus:ring-blue-600"
+                  />
+                  <span>
+                    <span className="font-semibold block">Calculate from Punch Timeline</span>
+                    <span className="text-[11px] text-slate-500">Uses reconstructed scans from shift start, scheduled break &amp; shift cap</span>
+                  </span>
+                </label>
 
-              <label className="flex items-center gap-2 cursor-pointer text-slate-700">
-                <input
-                  type="checkbox"
-                  disabled={isLocked}
-                  checked={approveOvertime}
-                  onChange={(e) => {
-                    const checked = e.target.checked
-                    setApproveOvertime(checked)
-                    handleRunPreview(timelinePunches, intervalDecisionsList, markPresentWithStdHours, markDayAbsent, approveNightShift, checked)
-                  }}
-                  className="rounded border-slate-300 text-emerald-600"
-                />
-                <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
-                <span className="font-medium">Approve Calculated Overtime</span>
-              </label>
+                <label className="flex items-start gap-2 cursor-pointer text-slate-800">
+                  <input
+                    type="radio"
+                    name="day-resolution-mode"
+                    disabled={isLocked}
+                    checked={markPresentWithStdHours && !markDayAbsent}
+                    onChange={() => {
+                      setMarkPresentWithStdHours(true)
+                      setMarkDayAbsent(false)
+                      setApproveOvertime(false)
+                      handleRunPreview(timelinePunches, intervalDecisionsList, true, false, approveNightShift, false)
+                    }}
+                    className="mt-0.5 border-slate-300 text-blue-600 focus:ring-blue-600"
+                  />
+                  <span>
+                    <span className="font-semibold block">Mark Present with Full Standard Shift Hours</span>
+                    <span className="text-[11px] text-slate-500">Grants full shift hours without overtime</span>
+                  </span>
+                </label>
+
+                <label className="flex items-start gap-2 cursor-pointer text-rose-800">
+                  <input
+                    type="radio"
+                    name="day-resolution-mode"
+                    disabled={isLocked}
+                    checked={markDayAbsent}
+                    onChange={() => {
+                      setMarkPresentWithStdHours(false)
+                      setMarkDayAbsent(true)
+                      setApproveOvertime(false)
+                      handleRunPreview(timelinePunches, intervalDecisionsList, false, true, approveNightShift, false)
+                    }}
+                    className="mt-0.5 border-slate-300 text-rose-600 focus:ring-rose-600"
+                  />
+                  <span>
+                    <span className="font-semibold block">Day Shift Absent (Deduct Scheduled Day)</span>
+                    <span className="text-[11px] text-rose-700/80">
+                      Ignores day scans unless Night Shift is checked below for skipped-day / worked-night duty
+                    </span>
+                  </span>
+                </label>
+              </fieldset>
+
+              <div className="pt-2.5 border-t border-slate-200 space-y-2">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-600">
+                  Shift &amp; Overtime Multipliers
+                </div>
+                <label className="flex items-center gap-2 cursor-pointer text-slate-800">
+                  <input
+                    type="checkbox"
+                    disabled={isLocked}
+                    checked={approveNightShift}
+                    onChange={(e) => {
+                      const checked = e.target.checked
+                      setApproveNightShift(checked)
+                      handleRunPreview(timelinePunches, intervalDecisionsList, markPresentWithStdHours, markDayAbsent, checked, approveOvertime)
+                    }}
+                    className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-600"
+                  />
+                  <Moon className="w-3.5 h-3.5 text-indigo-600" />
+                  <span className="font-medium">
+                    {markDayAbsent
+                      ? `Count Night Shift Separately (${multiplier}×) — keeps Day Absent (-1d)`
+                      : `Count as Night Shift (${multiplier}× multiplier)`}
+                  </span>
+                </label>
+
+                {approveNightShift && (
+                  <div className="pl-6 flex items-center gap-2">
+                    <span className="text-[11px] text-slate-600">Multiplier:</span>
+                    <select
+                      disabled={isLocked}
+                      value={multiplier}
+                      onChange={(e) => {
+                        const nextMul = Number(e.target.value)
+                        setMultiplier(nextMul)
+                        handleRunPreview(timelinePunches, intervalDecisionsList, markPresentWithStdHours, markDayAbsent, approveNightShift, approveOvertime, nextMul)
+                      }}
+                      className="px-2 py-1 rounded-lg border border-indigo-200 bg-white font-mono text-xs"
+                    >
+                      <option value={1.5}>1.5× (Standard)</option>
+                      <option value={2.0}>2.0× (Double)</option>
+                      <option value={1.0}>1.0× (Base Flat)</option>
+                    </select>
+                  </div>
+                )}
+
+                <label
+                  className={`flex items-center gap-2 ${
+                    isLocked || markPresentWithStdHours || markDayAbsent
+                      ? "opacity-50 cursor-not-allowed text-slate-500"
+                      : "cursor-pointer text-slate-800"
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    disabled={isLocked || markPresentWithStdHours || markDayAbsent}
+                    checked={approveOvertime}
+                    onChange={(e) => {
+                      const checked = e.target.checked
+                      setApproveOvertime(checked)
+                      handleRunPreview(timelinePunches, intervalDecisionsList, markPresentWithStdHours, markDayAbsent, approveNightShift, checked)
+                    }}
+                    className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-600"
+                  />
+                  <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
+                  <span className="font-medium">Approve Calculated Overtime</span>
+                </label>
+              </div>
             </div>
 
             {/* Live Preview Strip */}
@@ -743,12 +807,20 @@ export default function ResolveExceptionModal({ isOpen, onClose, exception }: Pr
                   </div>
                   <div className="bg-white p-2 rounded-lg border border-blue-100">
                     <span className="text-slate-500 block font-sans">Payable / Overtime</span>
-                    <strong className="text-blue-700">
-                      {formatDuration(preview?.payableMinutes ?? att?.payableMinutes ?? exception.payableMinutes ?? 0)}
-                    </strong>
-                    <span className="text-emerald-700 ml-1">
-                      (OT +{preview?.overtimeMinutes ?? att?.overtimeMinutes ?? 0}m)
-                    </span>
+                    {markDayAbsent && approveNightShift ? (
+                      <span className="text-[11px] font-semibold text-indigo-700">
+                        Day Absent (-1d) &bull; Night @ {multiplier}×
+                      </span>
+                    ) : (
+                      <>
+                        <strong className="text-blue-700">
+                          {formatDuration(preview?.payableMinutes ?? att?.payableMinutes ?? exception.payableMinutes ?? 0)}
+                        </strong>
+                        <span className="text-emerald-700 ml-1">
+                          (OT +{preview?.overtimeMinutes ?? att?.overtimeMinutes ?? 0}m)
+                        </span>
+                      </>
+                    )}
                   </div>
                   <div className="bg-white p-2 rounded-lg border border-rose-100">
                     <span className="text-slate-500 block font-sans">Unauthorized Unpaid</span>
