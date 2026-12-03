@@ -526,4 +526,303 @@ public sealed class BiometricAttendanceServiceTests
         var recalcRes = await _sut.RecalculateAttendanceAsync("2026-08", emp.Id, "hr.admin");
         recalcRes.Success.Should().BeFalse();
     }
+
+    [Fact]
+    public async Task TimelinePreviewAndResolve_CapsUnapprovedPayableAtShiftDuration_UnlessOvertimeApproved()
+    {
+        var officeShift = new ShiftDefinition
+        {
+            Id = Guid.NewGuid(),
+            Name = "Day Shift (9.0h - Office)",
+            ShiftStart = new TimeOnly(9, 0),
+            ShiftEnd = new TimeOnly(18, 0),
+            ShiftDurationMinutes = 540,
+            IsActive = true
+        };
+        var emp = new Employee
+        {
+            Id = Guid.NewGuid(),
+            Code = "EMP-CAP-01",
+            FullName = "Yasir Khan",
+            Category = "Office Staff",
+            Status = "Active",
+            ShiftDefinition = officeShift
+        };
+        var daily = new DailyAttendance
+        {
+            Id = Guid.NewGuid(),
+            EmployeeId = emp.Id,
+            Date = new DateOnly(2026, 8, 10),
+            HasException = true,
+            ExceptionType = "ODD_PUNCH_SEQUENCE",
+            CreatedBy = "test"
+        };
+        var timeline = new List<PunchTimelineItemDto>
+        {
+            new() { EventId = "p1", Timestamp = new DateTime(2026, 8, 10, 9, 8, 0), Direction = "IN", Source = "Biometric" },
+            new() { EventId = "p2", Timestamp = new DateTime(2026, 8, 10, 19, 18, 0), Direction = "OUT", Source = "Biometric" },
+            new() { EventId = "p3", Timestamp = new DateTime(2026, 8, 10, 19, 21, 0), Direction = "IN", Source = "Biometric", IsIgnored = true }
+        };
+        daily.PunchTimelineJson = AttendanceTimelineEvaluator.SerializeTimeline(timeline);
+
+        _context.ShiftDefinitions.Add(officeShift);
+        _context.Employees.Add(emp);
+        _context.DailyAttendances.Add(daily);
+        await _context.SaveChangesAsync();
+
+        // When ApproveOvertime = false: Worked stays 610m (10h 10m), Payable caps at 540m (9h 00m), OT = 0m
+        var unapprovedPreview = await _sut.PreviewTimelineAsync(daily.Id, new TimelinePreviewRequest
+        {
+            TimelinePunches = timeline,
+            ApproveOvertime = false
+        });
+        unapprovedPreview.Success.Should().BeTrue();
+        unapprovedPreview.Data!.WorkedMinutes.Should().Be(610);
+        unapprovedPreview.Data.PayableMinutes.Should().Be(540);
+        unapprovedPreview.Data.OvertimeMinutes.Should().Be(0);
+
+        // When ApproveOvertime = true: Payable includes approved +70m OT = 610m (10h 10m)
+        var approvedPreview = await _sut.PreviewTimelineAsync(daily.Id, new TimelinePreviewRequest
+        {
+            TimelinePunches = timeline,
+            ApproveOvertime = true
+        });
+        approvedPreview.Success.Should().BeTrue();
+        approvedPreview.Data!.WorkedMinutes.Should().Be(610);
+        approvedPreview.Data.PayableMinutes.Should().Be(610);
+        approvedPreview.Data.OvertimeMinutes.Should().Be(70);
+    }
+
+    [Fact]
+    public async Task PreviewTimeline_EarlyArrivalWithEarlyLeave_PayableExcludesPreShiftMinutes()
+    {
+        var officeShift = new ShiftDefinition
+        {
+            Id = Guid.NewGuid(),
+            Name = "Day Shift (9.0h - Office)",
+            ShiftStart = new TimeOnly(9, 0),
+            ShiftEnd = new TimeOnly(18, 0),
+            ShiftDurationMinutes = 540,
+            IsActive = true
+        };
+        var emp = new Employee
+        {
+            Id = Guid.NewGuid(),
+            Code = "EMP-OFF-EARLY",
+            FullName = "Early Arrival Worker",
+            Category = "Office Staff",
+            Status = "Active",
+            ShiftDefinition = officeShift
+        };
+        var daily = new DailyAttendance
+        {
+            Id = Guid.NewGuid(),
+            EmployeeId = emp.Id,
+            Date = new DateOnly(2026, 8, 12),
+            HasException = true,
+            ExceptionType = "EARLY_LEAVE_REVIEW",
+            CreatedBy = "test"
+        };
+        var timeline = new List<PunchTimelineItemDto>
+        {
+            new() { EventId = "p1", Timestamp = new DateTime(2026, 8, 12, 8, 22, 58), Direction = "IN", Source = "Biometric" },
+            new() { EventId = "p2", Timestamp = new DateTime(2026, 8, 12, 16, 7, 44), Direction = "OUT", Source = "Biometric" }
+        };
+        daily.PunchTimelineJson = AttendanceTimelineEvaluator.SerializeTimeline(timeline);
+
+        _context.ShiftDefinitions.Add(officeShift);
+        _context.Employees.Add(emp);
+        _context.DailyAttendances.Add(daily);
+        await _context.SaveChangesAsync();
+
+        var preview = await _sut.PreviewTimelineAsync(daily.Id, new TimelinePreviewRequest
+        {
+            TimelinePunches = timeline
+        });
+        preview.Success.Should().BeTrue();
+        preview.Data!.WorkedMinutes.Should().Be(464);     // 7h 44m raw physical time
+        preview.Data.PayableMinutes.Should().Be(427);     // 7h 07m counted from 09:00 shift start
+        preview.Data.EarlyLeaveMinutes.Should().Be(112);  // 16:07:44 -> 18:00:00
+        preview.Data.OvertimeMinutes.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task ResolveException_DayShiftAbsentWithNightShift_KeepsBothIndependentInSummary()
+    {
+        var dayShift = new ShiftDefinition
+        {
+            Id = Guid.NewGuid(),
+            Name = "Day Shift (10h)",
+            ShiftStart = new TimeOnly(8, 0),
+            ShiftEnd = new TimeOnly(18, 0),
+            ShiftDurationMinutes = 600,
+            IsActive = true
+        };
+        var emp = new Employee
+        {
+            Id = Guid.NewGuid(),
+            Code = "EMP-DN-01",
+            FullName = "Night Cover Worker",
+            Category = "Factory",
+            Status = "Active",
+            ShiftDefinition = dayShift
+        };
+        var daily = new DailyAttendance
+        {
+            Id = Guid.NewGuid(),
+            EmployeeId = emp.Id,
+            Date = new DateOnly(2026, 8, 10),
+            HasException = true,
+            ExceptionType = "UNSCHEDULED_NIGHT_SHIFT",
+            CreatedBy = "test"
+        };
+        var nightPunches = new List<PunchTimelineItemDto>
+        {
+            new() { EventId = "n1", Timestamp = new DateTime(2026, 8, 10, 18, 0, 0), Direction = "IN", Source = "Biometric" },
+            new() { EventId = "n2", Timestamp = new DateTime(2026, 8, 11, 8, 0, 0), Direction = "OUT", Source = "Biometric" }
+        };
+        daily.PunchTimelineJson = AttendanceTimelineEvaluator.SerializeTimeline(nightPunches);
+
+        _context.ShiftDefinitions.Add(dayShift);
+        _context.Employees.Add(emp);
+        _context.DailyAttendances.Add(daily);
+        await _context.SaveChangesAsync();
+
+        var resolveRes = await _sut.ResolveExceptionAsync(daily.Id, new ResolveAttendanceExceptionRequest
+        {
+            TimelinePunches = nightPunches,
+            MarkDayAbsent = true,
+            ApproveAsNightShift = true,
+            ApprovedMultiplier = 1.5m,
+            ApproveOvertime = false,
+            ResolutionNotes = "Skipped day shift; completed 14h night shift"
+        }, "hr.admin");
+
+        resolveRes.Success.Should().BeTrue();
+        resolveRes.Data!.IsAbsent.Should().BeTrue();
+        resolveRes.Data.IsNightShift.Should().BeTrue();
+        resolveRes.Data.WorkedMinutes.Should().Be(840);
+        resolveRes.Data.PayableMinutes.Should().Be(0);
+        resolveRes.Data.IsResolved.Should().BeTrue();
+        resolveRes.Data.HasException.Should().BeFalse();
+
+        var summary = await _context.AttendanceSummaries.FirstAsync(s => s.EmployeeId == emp.Id && s.MonthYear == "2026-08");
+        summary.AbsentDays.Should().BeGreaterThanOrEqualTo(1);
+        summary.NightShiftsCount.Should().Be(1);
+        summary.NightShiftMinutes.Should().Be(840);
+    }
+
+    [Fact]
+    public async Task PreviewTimeline_ScenarioA_PurePostMidnightNightShift_CountsAllHoursWithNoFalseEarlyLeave()
+    {
+        var officeShift = new ShiftDefinition
+        {
+            Id = Guid.NewGuid(),
+            Name = "Day Shift (9.0h - Office)",
+            ShiftStart = new TimeOnly(9, 0),
+            ShiftEnd = new TimeOnly(18, 0),
+            ShiftDurationMinutes = 540,
+            IsActive = true
+        };
+        var emp = new Employee
+        {
+            Id = Guid.NewGuid(),
+            Code = "EMP-NIGHT-ONLY",
+            FullName = "Post Midnight Night Worker",
+            Category = "Factory",
+            Status = "Active",
+            ShiftDefinition = officeShift
+        };
+        var daily = new DailyAttendance
+        {
+            Id = Guid.NewGuid(),
+            EmployeeId = emp.Id,
+            Date = new DateOnly(2026, 8, 12),
+            HasException = true,
+            ExceptionType = "UNSCHEDULED_NIGHT_SHIFT",
+            CreatedBy = "test"
+        };
+        var nightOnlyPunches = new List<PunchTimelineItemDto>
+        {
+            new() { EventId = "p1", Timestamp = new DateTime(2026, 8, 12, 0, 30, 0), Direction = "IN", Source = "Biometric" },
+            new() { EventId = "p2", Timestamp = new DateTime(2026, 8, 12, 6, 0, 0), Direction = "OUT", Source = "Biometric" }
+        };
+        daily.PunchTimelineJson = AttendanceTimelineEvaluator.SerializeTimeline(nightOnlyPunches);
+
+        _context.ShiftDefinitions.Add(officeShift);
+        _context.Employees.Add(emp);
+        _context.DailyAttendances.Add(daily);
+        await _context.SaveChangesAsync();
+
+        var preview = await _sut.PreviewTimelineAsync(daily.Id, new TimelinePreviewRequest
+        {
+            TimelinePunches = nightOnlyPunches,
+            ApproveAsNightShift = true,
+            ApprovedMultiplier = 1.5m
+        });
+        preview.Success.Should().BeTrue();
+        preview.Data!.WorkedMinutes.Should().Be(330);
+        preview.Data.PayableMinutes.Should().Be(330);
+        preview.Data.EarlyLeaveMinutes.Should().Be(0);
+        preview.Data.HasException.Should().BeFalse();
+        preview.Data.IsNightShift.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task PreviewTimeline_ScenarioB_ContinuousDayPlusNightWithEarlyArrival_KeepsPreShift38mExcluded()
+    {
+        var officeShift = new ShiftDefinition
+        {
+            Id = Guid.NewGuid(),
+            Name = "Day Shift (9.0h - Office)",
+            ShiftStart = new TimeOnly(9, 0),
+            ShiftEnd = new TimeOnly(18, 0),
+            ShiftDurationMinutes = 540,
+            IsActive = true
+        };
+        var emp = new Employee
+        {
+            Id = Guid.NewGuid(),
+            Code = "EMP-DN-CONT",
+            FullName = "Day Plus Night Worker",
+            Category = "Factory",
+            Status = "Active",
+            ShiftDefinition = officeShift
+        };
+        var daily = new DailyAttendance
+        {
+            Id = Guid.NewGuid(),
+            EmployeeId = emp.Id,
+            Date = new DateOnly(2026, 8, 12),
+            HasException = true,
+            ExceptionType = "UNSCHEDULED_NIGHT_SHIFT",
+            CreatedBy = "test"
+        };
+        var punches = new List<PunchTimelineItemDto>
+        {
+            new() { EventId = "p1", Timestamp = new DateTime(2026, 8, 12, 8, 22, 0), Direction = "IN", Source = "Biometric" },
+            new() { EventId = "p2", Timestamp = new DateTime(2026, 8, 12, 19, 18, 0), Direction = "OUT", Source = "Biometric" },
+            new() { EventId = "p3", Timestamp = new DateTime(2026, 8, 12, 19, 21, 0), Direction = "IN", Source = "Biometric" },
+            new() { EventId = "p4", Timestamp = new DateTime(2026, 8, 13, 8, 30, 0), Direction = "OUT", Source = "Biometric" }
+        };
+        daily.PunchTimelineJson = AttendanceTimelineEvaluator.SerializeTimeline(punches);
+
+        _context.ShiftDefinitions.Add(officeShift);
+        _context.Employees.Add(emp);
+        _context.DailyAttendances.Add(daily);
+        await _context.SaveChangesAsync();
+
+        var preview = await _sut.PreviewTimelineAsync(daily.Id, new TimelinePreviewRequest
+        {
+            TimelinePunches = punches,
+            ApproveAsNightShift = true,
+            ApprovedMultiplier = 1.5m,
+            ApproveOvertime = true
+        });
+        preview.Success.Should().BeTrue();
+        preview.Data!.WorkedMinutes.Should().Be(1445);  // 24h 05m raw scans
+        preview.Data.PayableMinutes.Should().Be(1407);  // 23h 27m (38m before 09:00 excluded)
+        preview.Data.OvertimeMinutes.Should().Be(867);  // 14h 27m OT (1407 - 540)
+        preview.Data.IsNightShift.Should().BeTrue();
+    }
 }

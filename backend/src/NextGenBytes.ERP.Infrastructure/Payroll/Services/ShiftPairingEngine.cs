@@ -25,7 +25,8 @@ public sealed class ShiftPairingEngine : IShiftPairingEngine
         int MaxOvertimeMarginMinutes = 360,
         TimeOnly? BreakStart = null,
         TimeOnly? BreakEnd = null,
-        bool? IsBreakPaid = null);
+        bool? IsBreakPaid = null,
+        IReadOnlyList<DayBreakScheduleItemDto>? BreakByDay = null);
 
     public List<DailyAttendance> PairAndComputeDailyAttendance(
         List<RawPunchLog> punches,
@@ -74,6 +75,7 @@ public sealed class ShiftPairingEngine : IShiftPairingEngine
             {
                 if (lastAcceptedPunch == null)
                 {
+                    punch.IsDuplicateFiltered = false;
                     validPunches.Add(punch);
                     lastAcceptedPunch = punch;
                 }
@@ -86,6 +88,7 @@ public sealed class ShiftPairingEngine : IShiftPairingEngine
                     }
                     else
                     {
+                        punch.IsDuplicateFiltered = false;
                         validPunches.Add(punch);
                         lastAcceptedPunch = punch;
                     }
@@ -100,6 +103,10 @@ public sealed class ShiftPairingEngine : IShiftPairingEngine
                 .Where(p => TimeOnly.FromDateTime(p.PunchTimestamp) >= effectiveRules.EveningCutoffTime)
                 .Select(p => DateOnly.FromDateTime(p.PunchTimestamp))
                 .ToHashSet();
+            var morningCountsByDate = validPunches
+                .Where(p => TimeOnly.FromDateTime(p.PunchTimestamp) < effectiveRules.MorningCutoffTime)
+                .GroupBy(p => DateOnly.FromDateTime(p.PunchTimestamp))
+                .ToDictionary(g => g.Key, g => g.Count());
             var punchesByShiftDate = new Dictionary<DateOnly, List<RawPunchLog>>();
 
             foreach (var punch in validPunches)
@@ -141,9 +148,17 @@ public sealed class ShiftPairingEngine : IShiftPairingEngine
                         else if (prevAssignedPunches.Count >= 3)
                         {
                             // Multi-session / continuous 24h duty: a prior session was completed,
-                            // and this odd punch is a re-entry / night shift check-in.
+                            // and this odd punch may be a continuous night shift check-in.
+                            // K40 PunchState flags are untrusted across the pairing engine; guard purely by
+                            // chronological Day-2 structure so we never steal a normal workday's lone morning IN
+                            // when today has a single morning arrival plus an evening departure.
+                            bool todayHasEveningPunch = eveningDates.Contains(punchDate);
+                            int todayMorningCount = morningCountsByDate.GetValueOrDefault(punchDate);
+                            bool safeOvernightCloseForDay2 = !todayHasEveningPunch || todayMorningCount >= 2;
+
                             var eveningDepartureWindow = prevShift.ShiftEnd.AddMinutes(-prevShift.EarlyDepartureMarginMinutes);
-                            if (lastPrevTime >= effectiveRules.EveningCutoffTime || lastPrevTime >= eveningDepartureWindow)
+                            if (safeOvernightCloseForDay2 &&
+                                (lastPrevTime >= effectiveRules.EveningCutoffTime || lastPrevTime >= eveningDepartureWindow))
                             {
                                 isNightCheckin = true;
                             }
@@ -395,25 +410,7 @@ public sealed class ShiftPairingEngine : IShiftPairingEngine
             return ResolveShift(emp, date, rosterLookup, [], rules);
         }
 
-        return new ResolvedShift(
-            baseShift.Name,
-            baseShift.ShiftStart,
-            baseShift.ShiftEnd,
-            baseShift.ShiftDurationMinutes,
-            baseShift.GraceLateMinutes ?? rules.GraceLateMinutes,
-            baseShift.GraceMode ?? rules.GraceMode,
-            baseShift.IsOvernightShift,
-            PayMultiplier: 1.0m,
-            ExcuseOverlappingDayShift: false,
-            IsRoster: false,
-            RosterAssignment: null,
-            EarlyArrivalMarginMinutes: baseShift.EarlyArrivalMarginMinutes > 0 ? baseShift.EarlyArrivalMarginMinutes : rules.DefaultEarlyArrivalMarginMinutes,
-            LateArrivalMarginMinutes: baseShift.LateArrivalMarginMinutes > 0 ? baseShift.LateArrivalMarginMinutes : rules.DefaultLateArrivalMarginMinutes,
-            EarlyDepartureMarginMinutes: baseShift.EarlyDepartureMarginMinutes > 0 ? baseShift.EarlyDepartureMarginMinutes : rules.DefaultEarlyDepartureMarginMinutes,
-            MaxOvertimeMarginMinutes: baseShift.MaxOvertimeMarginMinutes > 0 ? baseShift.MaxOvertimeMarginMinutes : rules.DefaultMaxOvertimeMarginMinutes,
-            BreakStart: baseShift.BreakStart,
-            BreakEnd: baseShift.BreakEnd,
-            IsBreakPaid: baseShift.IsBreakPaid);
+        return FromShiftDefinition(baseShift, rules);
     }
 
     public static ResolvedShift ResolveShift(
@@ -426,25 +423,7 @@ public sealed class ShiftPairingEngine : IShiftPairingEngine
         // 1. Roster Assignment takes highest precedence for that specific date
         if (rosterLookup.TryGetValue((emp.Id, date), out var roster))
         {
-            return new ResolvedShift(
-                roster.ShiftName,
-                roster.ShiftStart,
-                roster.ShiftEnd,
-                roster.ShiftDurationMinutes,
-                roster.GraceLateMinutes ?? rules.GraceLateMinutes,
-                roster.GraceMode ?? rules.GraceMode,
-                roster.IsOvernightShift,
-                roster.PayMultiplier,
-                roster.ExcuseOverlappingDayShift,
-                IsRoster: true,
-                RosterAssignment: roster,
-                EarlyArrivalMarginMinutes: roster.EarlyArrivalMarginMinutes ?? rules.DefaultEarlyArrivalMarginMinutes,
-                LateArrivalMarginMinutes: roster.LateArrivalMarginMinutes ?? rules.DefaultLateArrivalMarginMinutes,
-                EarlyDepartureMarginMinutes: roster.EarlyDepartureMarginMinutes ?? rules.DefaultEarlyDepartureMarginMinutes,
-                MaxOvertimeMarginMinutes: roster.MaxOvertimeMarginMinutes ?? rules.DefaultMaxOvertimeMarginMinutes,
-                BreakStart: roster.BreakStart,
-                BreakEnd: roster.BreakEnd,
-                IsBreakPaid: roster.IsBreakPaid);
+            return FromRosterAssignment(roster, rules);
         }
 
         // 2. Employee Individual Shift Override
@@ -471,7 +450,32 @@ public sealed class ShiftPairingEngine : IShiftPairingEngine
                 MaxOvertimeMarginMinutes = rules.DefaultMaxOvertimeMarginMinutes
             };
 
-        return new ResolvedShift(
+        return FromShiftDefinition(baseShift, rules);
+    }
+
+    private static ResolvedShift FromRosterAssignment(ShiftRosterAssignment roster, AttendanceRulesDto rules) =>
+        new(
+            roster.ShiftName,
+            roster.ShiftStart,
+            roster.ShiftEnd,
+            roster.ShiftDurationMinutes,
+            roster.GraceLateMinutes ?? rules.GraceLateMinutes,
+            roster.GraceMode ?? rules.GraceMode,
+            roster.IsOvernightShift,
+            roster.PayMultiplier,
+            roster.ExcuseOverlappingDayShift,
+            IsRoster: true,
+            RosterAssignment: roster,
+            EarlyArrivalMarginMinutes: roster.EarlyArrivalMarginMinutes ?? rules.DefaultEarlyArrivalMarginMinutes,
+            LateArrivalMarginMinutes: roster.LateArrivalMarginMinutes ?? rules.DefaultLateArrivalMarginMinutes,
+            EarlyDepartureMarginMinutes: roster.EarlyDepartureMarginMinutes ?? rules.DefaultEarlyDepartureMarginMinutes,
+            MaxOvertimeMarginMinutes: roster.MaxOvertimeMarginMinutes ?? rules.DefaultMaxOvertimeMarginMinutes,
+            BreakStart: roster.BreakStart,
+            BreakEnd: roster.BreakEnd,
+            IsBreakPaid: roster.IsBreakPaid);
+
+    private static ResolvedShift FromShiftDefinition(ShiftDefinition baseShift, AttendanceRulesDto rules) =>
+        new(
             baseShift.Name,
             baseShift.ShiftStart,
             baseShift.ShiftEnd,
@@ -489,8 +493,8 @@ public sealed class ShiftPairingEngine : IShiftPairingEngine
             MaxOvertimeMarginMinutes: baseShift.MaxOvertimeMarginMinutes > 0 ? baseShift.MaxOvertimeMarginMinutes : rules.DefaultMaxOvertimeMarginMinutes,
             BreakStart: baseShift.BreakStart,
             BreakEnd: baseShift.BreakEnd,
-            IsBreakPaid: baseShift.IsBreakPaid);
-    }
+            IsBreakPaid: baseShift.IsBreakPaid,
+            BreakByDay: DayBreakScheduleHelper.Deserialize(baseShift.BreakByDayJson));
 
     public static int ComputeLateMinutes(TimeOnly punchIn, TimeOnly shiftStart, int graceMinutes, GraceDeductionMode graceMode)
     {

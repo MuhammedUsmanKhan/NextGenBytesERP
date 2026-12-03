@@ -113,25 +113,60 @@ public static class AttendanceTimelineEvaluator
 
     public static BreakWindow? ResolveBreakWindow(
         DateOnly workDate,
-        TimeOnly shiftStart,
-        TimeOnly? breakStartOverride,
-        TimeOnly? breakEndOverride,
-        bool? isBreakPaidOverride,
-        bool isOvernightShift,
+        ShiftPairingEngine.ResolvedShift resolvedShift,
         AttendanceRulesDto rules,
         bool isNightShiftEffective)
     {
         TimeOnly? start = null;
         TimeOnly? end = null;
         bool isPaid = rules.DefaultIsBreakPaid;
+        var dayOfWeek = workDate.DayOfWeek;
 
-        if (breakStartOverride.HasValue && breakEndOverride.HasValue)
+        // 1. Roster assignment break override (highest precedence)
+        if (resolvedShift.RosterAssignment?.BreakStart is { } rosterStart &&
+            resolvedShift.RosterAssignment.BreakEnd is { } rosterEnd)
         {
-            start = breakStartOverride.Value;
-            end = breakEndOverride.Value;
-            isPaid = isBreakPaidOverride ?? rules.DefaultIsBreakPaid;
+            start = rosterStart;
+            end = rosterEnd;
+            isPaid = resolvedShift.RosterAssignment.IsBreakPaid ?? rules.DefaultIsBreakPaid;
         }
-        else if (!isOvernightShift && !isNightShiftEffective && rules.DefaultBreakStart.HasValue && rules.DefaultBreakEnd.HasValue)
+        // 2. Shift day-of-week break override (including explicit NoBreak for a weekday)
+        else if (resolvedShift.BreakByDay?.FirstOrDefault(b => b.DayOfWeek == dayOfWeek) is { } shiftDayBreak)
+        {
+            if (shiftDayBreak.NoBreak)
+                return null;
+
+            if (shiftDayBreak.BreakStart.HasValue && shiftDayBreak.BreakEnd.HasValue)
+            {
+                start = shiftDayBreak.BreakStart.Value;
+                end = shiftDayBreak.BreakEnd.Value;
+                isPaid = shiftDayBreak.IsBreakPaid ?? resolvedShift.IsBreakPaid ?? rules.DefaultIsBreakPaid;
+            }
+        }
+        // 3. Shift base break override
+        else if (!resolvedShift.IsRoster && resolvedShift.BreakStart.HasValue && resolvedShift.BreakEnd.HasValue)
+        {
+            start = resolvedShift.BreakStart.Value;
+            end = resolvedShift.BreakEnd.Value;
+            isPaid = resolvedShift.IsBreakPaid ?? rules.DefaultIsBreakPaid;
+        }
+        // 4. Company attendance rule day-of-week break override (day shifts only)
+        else if (!resolvedShift.IsOvernightShift && !isNightShiftEffective &&
+                 rules.DefaultBreakByDay?.FirstOrDefault(b => b.DayOfWeek == dayOfWeek) is { } ruleDayBreak)
+        {
+            if (ruleDayBreak.NoBreak)
+                return null;
+
+            if (ruleDayBreak.BreakStart.HasValue && ruleDayBreak.BreakEnd.HasValue)
+            {
+                start = ruleDayBreak.BreakStart.Value;
+                end = ruleDayBreak.BreakEnd.Value;
+                isPaid = ruleDayBreak.IsBreakPaid ?? rules.DefaultIsBreakPaid;
+            }
+        }
+        // 5. Company default break window (day shifts only)
+        else if (!resolvedShift.IsOvernightShift && !isNightShiftEffective &&
+                 rules.DefaultBreakStart.HasValue && rules.DefaultBreakEnd.HasValue)
         {
             start = rules.DefaultBreakStart.Value;
             end = rules.DefaultBreakEnd.Value;
@@ -142,7 +177,7 @@ public static class AttendanceTimelineEvaluator
             return null;
 
         DateTime breakDate = workDate.ToDateTime(TimeOnly.MinValue);
-        if (isOvernightShift && start.Value < shiftStart)
+        if (resolvedShift.IsOvernightShift && start.Value < resolvedShift.ShiftStart)
             breakDate = workDate.AddDays(1).ToDateTime(TimeOnly.MinValue);
 
         var startDt = breakDate.Add(start.Value.ToTimeSpan());
@@ -179,10 +214,12 @@ public static class AttendanceTimelineEvaluator
         string? hrReviewer = null,
         DateTime? reviewedAt = null)
     {
-        if (markDayAbsent)
+        var orderedAll = rawTimeline.OrderBy(t => t.Timestamp).ToList();
+        var active = orderedAll.Where(t => !t.IsIgnored).ToList();
+
+        if (markDayAbsent && !approveAsNightShift)
         {
-            var markedIgnored = rawTimeline
-                .OrderBy(t => t.Timestamp)
+            var markedIgnored = orderedAll
                 .Select(t => t with { IsIgnored = true })
                 .ToList();
 
@@ -200,8 +237,23 @@ public static class AttendanceTimelineEvaluator
             };
         }
 
-        var orderedAll = rawTimeline.OrderBy(t => t.Timestamp).ToList();
-        var active = orderedAll.Where(t => !t.IsIgnored).ToList();
+        if (markDayAbsent && approveAsNightShift && active.Count == 0)
+        {
+            return new TimelineEvaluationResult
+            {
+                TotalPunches = 0,
+                IsAbsent = !isWeekend && !isHoliday,
+                IsNightShift = true,
+                ShiftPayMultiplier = approvedMultiplier ?? 1.5m,
+                IsWeekend = isWeekend,
+                IsHoliday = isHoliday,
+                HasException = false,
+                IsSinglePunchMissing = false,
+                IsBaseWageApproved = false,
+                TimelinePunches = orderedAll,
+                MidShiftIntervals = []
+            };
+        }
 
         // Normalize directions cleanly for non-overridden automated sequences
         if (!hasManualTimelineOverride)
@@ -416,7 +468,10 @@ public static class AttendanceTimelineEvaluator
 
         // Automated anomaly guard: detect accidental < MinWorkSessionMinutes paired work sessions
         // (e.g., [18:00, 18:02] parity shift after missed mid-shift OUT, or [08:00, 08:03] slow double-tap)
-        if (!hasManualTimelineOverride && HasMiniWorkSession(active, rules.MinWorkSessionMinutes))
+        // or a double-tap near shift end (e.g., 18:00 + 18:05) followed by a short same-evening tail.
+        bool hasPostShiftTapAnomaly = !isWeekend && !isHoliday && !resolvedShift.IsOvernightShift &&
+            HasAmbiguousPostShiftHandoverTap(active, shiftEndDt, resolvedShift.EarlyDepartureMarginMinutes, rules.MinWorkSessionMinutes);
+        if (!hasManualTimelineOverride && (HasMiniWorkSession(active, rules.MinWorkSessionMinutes) || hasPostShiftTapAnomaly))
         {
             var previewGaps = BuildDiagnosticMidShiftGaps(active);
             return new TimelineEvaluationResult
@@ -515,35 +570,37 @@ public static class AttendanceTimelineEvaluator
         BreakWindow? breakWindow = (!isWeekend && !isHoliday && !isDay2PostNightGate && !resolvedShift.Name.Contains("Gate", StringComparison.OrdinalIgnoreCase))
             ? ResolveBreakWindow(
                 date,
-                resolvedShift.ShiftStart,
-                resolvedShift.RosterAssignment?.BreakStart,
-                resolvedShift.RosterAssignment?.BreakEnd,
-                resolvedShift.RosterAssignment?.IsBreakPaid,
-                resolvedShift.IsOvernightShift,
+                resolvedShift,
                 rules,
                 isNightShiftEffective)
             : null;
 
-        // If ShiftDefinition itself had a break override (via ShiftService -> ResolvedShift)
-        if (breakWindow == null && !isWeekend && !isHoliday && !isDay2PostNightGate &&
-            resolvedShift.BreakStart.HasValue && resolvedShift.BreakEnd.HasValue)
-        {
-            breakWindow = ResolveBreakWindow(
-                date,
-                resolvedShift.ShiftStart,
-                resolvedShift.BreakStart,
-                resolvedShift.BreakEnd,
-                resolvedShift.IsBreakPaid,
-                resolvedShift.IsOvernightShift,
-                rules,
-                isNightShiftEffective);
-        }
+        // Only disable pre-ShiftStart clamping when HR approves Night Shift on a pure night-only
+        // arrival (not Day+Night continuous duty that began in morning/daytime hours).
+        bool isPureNightArrival = !isContinuous24h &&
+            (firstPunchTime < new TimeOnly(5, 0) || firstPunchTime >= rules.EveningCutoffTime);
 
-        // Sum physical work sessions & evaluate mid-shift exit gaps
+        // Sum physical work sessions (WorkedMinutes) & shift-window eligible minutes (ignoring pre-shift early arrival)
+        bool clampPreShiftStart =
+            !isWeekend &&
+            !isHoliday &&
+            !isDay2PostNightGate &&
+            resolvedShift.ShiftDurationMinutes > 0 &&
+            shiftEndDt > shiftStartDt &&
+            !(approveAsNightShift && !resolvedShift.IsOvernightShift && isPureNightArrival) &&
+            shiftExceptionType != "SHIFT_MISMATCH" &&
+            !(shiftExceptionType == "UNSCHEDULED_NIGHT_SHIFT" && active.Count == 2);
+
         int workedMinutes = 0;
+        int eligibleWorkedMinutes = 0;
         for (int i = 0; i < active.Count; i += 2)
         {
             workedMinutes += Math.Max(0, (int)(active[i + 1].Timestamp - active[i].Timestamp).TotalMinutes);
+            eligibleWorkedMinutes += ComputeShiftWindowMinutes(
+                active[i].Timestamp,
+                active[i + 1].Timestamp,
+                shiftStartDt,
+                clampPreShiftStart);
         }
 
         var decisionsMap = (intervalDecisions ?? [])
@@ -560,6 +617,8 @@ public static class AttendanceTimelineEvaluator
         {
             DateTime exitDt = active[i].Timestamp;
             DateTime returnDt = active[i + 1].Timestamp;
+            // Exit+return completed entirely before scheduled ShiftStart is not a mid-shift absence
+            if (clampPreShiftStart && returnDt <= shiftStartDt) continue;
             int gapMinutes = Math.Max(0, (int)(returnDt - exitDt).TotalMinutes);
             if (gapMinutes <= 0) continue;
 
@@ -672,7 +731,11 @@ public static class AttendanceTimelineEvaluator
                 lateMinutes = ComputeLateMinutes(firstPunchTime, resolvedShift, rules);
             }
 
-            if (!isDay2PostNightGate && !isContinuous24h && !resolvedShift.IsOvernightShift && lastPunchDt < shiftEndDt)
+            if (!isDay2PostNightGate &&
+                !isContinuous24h &&
+                !resolvedShift.IsOvernightShift &&
+                !isNightShiftEffective &&
+                lastPunchDt < shiftEndDt)
             {
                 int rawEarlyLeave = Math.Max(0, (int)(shiftEndDt - lastPunchDt).TotalMinutes);
                 earlyLeaveMinutes = rawEarlyLeave;
@@ -770,9 +833,18 @@ public static class AttendanceTimelineEvaluator
         if (isWeekend || isHoliday)
         {
             overtimeMinutes = workedMinutes;
-            payableMinutes = workedMinutes + paidBreakMinutes;
             if (!isOvertimeApproved)
                 pendingOvertimeMinutes = overtimeMinutes;
+
+            if (hasManualTimelineOverride && !isOvertimeApproved)
+            {
+                overtimeMinutes = 0;
+                payableMinutes = 0;
+            }
+            else
+            {
+                payableMinutes = workedMinutes + paidBreakMinutes;
+            }
         }
         else if (isDay2PostNightGate)
         {
@@ -782,6 +854,10 @@ public static class AttendanceTimelineEvaluator
                 overtimeMinutes = extraMins;
                 if (!isOvertimeApproved)
                     pendingOvertimeMinutes = extraMins;
+            }
+            if (hasManualTimelineOverride && !isOvertimeApproved)
+            {
+                overtimeMinutes = 0;
             }
             payableMinutes = resolvedShift.ShiftDurationMinutes + overtimeMinutes;
             suggestedNotes ??= "Post-double-duty presence gate applied (4h base). Excess hours credited as Overtime.";
@@ -798,9 +874,9 @@ public static class AttendanceTimelineEvaluator
         }
         else
         {
-            int effectiveTotal = workedMinutes + paidBreakMinutes;
+            int effectiveTotal = eligibleWorkedMinutes + paidBreakMinutes;
             int extraMins = Math.Max(0, effectiveTotal - effectiveShiftDuration);
-            if (resolvedShift.IsRoster && resolvedShift.RosterAssignment != null)
+            if (resolvedShift.IsRoster && resolvedShift.RosterAssignment != null && !hasManualTimelineOverride)
             {
                 if (extraMins > rules.OvertimeThresholdMinutes)
                 {
@@ -818,7 +894,39 @@ public static class AttendanceTimelineEvaluator
                 if (!resolvedShift.IsOvernightShift && !isOvertimeApproved)
                     pendingOvertimeMinutes = extraMins;
             }
-            payableMinutes = workedMinutes + paidBreakMinutes + totalAuthorizedPaid;
+
+            int baseTotal = eligibleWorkedMinutes + paidBreakMinutes + totalAuthorizedPaid;
+            if (hasManualTimelineOverride)
+            {
+                int approvedOt = isOvertimeApproved ? overtimeMinutes : 0;
+                overtimeMinutes = approvedOt;
+                int regularPayable = Math.Min(baseTotal, effectiveShiftDuration);
+                payableMinutes = regularPayable + approvedOt;
+            }
+            else
+            {
+                payableMinutes = baseTotal;
+            }
+        }
+
+        // Day Shift Absent + Night Shift Present (independent Day deduction + Night 1.5x credit)
+        bool isDayShiftAbsentWithNight = markDayAbsent && approveAsNightShift;
+        if (isDayShiftAbsentWithNight)
+        {
+            shiftPayMultiplier ??= approvedMultiplier ?? 1.5m;
+            payableMinutes = 0;
+            lateMinutes = 0;
+            earlyLeaveMinutes = 0;
+            unauthorizedMidShiftMinutes = 0;
+            unauthorizedEarlyLeaveMinutes = 0;
+            totalUnauthorized = 0;
+            hasShiftException = false;
+            hasMidShiftReview = false;
+            hasEarlyLeaveReview = false;
+            shiftExceptionType = null;
+            isBaseApproved = false;
+            overtimeMinutes = approveOvertime ? overtimeMinutes : 0;
+            isOvertimeApproved = approveOvertime;
         }
 
         // Determine highest-priority unresolved exception
@@ -852,8 +960,8 @@ public static class AttendanceTimelineEvaluator
             AuthorizedPaidAbsenceMinutes = totalAuthorizedPaid,
             PayableMinutes = payableMinutes,
             OvertimeMinutes = overtimeMinutes,
-            IsNightShift = isNightShiftEffective,
-            IsAbsent = false,
+            IsNightShift = isNightShiftEffective || isDayShiftAbsentWithNight,
+            IsAbsent = isDayShiftAbsentWithNight && !isWeekend && !isHoliday,
             IsWeekend = isWeekend,
             IsHoliday = isHoliday,
             IsExcusedPostNightRest = false,
@@ -869,6 +977,60 @@ public static class AttendanceTimelineEvaluator
             TimelinePunches = orderedAll,
             MidShiftIntervals = intervals
         };
+    }
+
+    /// <summary>
+    /// Computes worked minutes for a session, optionally clamping pre-shift early check-ins
+    /// forward to <paramref name="shiftStartDt"/> so unapproved early arrivals count toward
+    /// physical WorkedMinutes only rather than regular PayableMinutes or Overtime.
+    /// </summary>
+    internal static int ComputeShiftWindowMinutes(
+        DateTime sessionStart,
+        DateTime sessionEnd,
+        DateTime shiftStartDt,
+        bool clampPreShiftStart)
+    {
+        DateTime effectiveStart = clampPreShiftStart && sessionStart < shiftStartDt
+            ? shiftStartDt
+            : sessionStart;
+        return Math.Max(0, (int)(sessionEnd - effectiveStart).TotalMinutes);
+    }
+
+    internal static bool HasAmbiguousPostShiftHandoverTap(
+        IReadOnlyList<PunchTimelineItemDto> active,
+        DateTime shiftEndDt,
+        int earlyDepartureMarginMinutes,
+        int minWorkSessionMinutes)
+    {
+        if (minWorkSessionMinutes <= 0 || active.Count < 4 || active.Count % 2 != 0)
+            return false;
+
+        DateTime eveningBoundary = shiftEndDt.AddMinutes(-earlyDepartureMarginMinutes);
+        DateTime workDayDate = active[0].Timestamp.Date;
+
+        // Detect an end-of-shift double-tap (OUT->IN gap <= MinWorkSessionMinutes near/after ShiftEnd)
+        // followed by a short same-evening tail (< 120m) caused by an open overnight IN sitting on the same date.
+        for (int i = 1; i <= active.Count - 3; i += 2)
+        {
+            DateTime gapExit = active[i].Timestamp;
+            DateTime gapReturn = active[i + 1].Timestamp;
+            DateTime nextSessionEnd = active[i + 2].Timestamp;
+
+            double gapMins = (gapReturn - gapExit).TotalMinutes;
+            double nextSessionMins = (nextSessionEnd - gapReturn).TotalMinutes;
+
+            if (gapExit >= eveningBoundary &&
+                gapMins >= 0 &&
+                gapMins <= minWorkSessionMinutes &&
+                nextSessionEnd.Date == workDayDate &&
+                nextSessionMins >= 0 &&
+                nextSessionMins < 120)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public static bool HasMiniWorkSession(IReadOnlyList<PunchTimelineItemDto> active, int minWorkSessionMinutes)

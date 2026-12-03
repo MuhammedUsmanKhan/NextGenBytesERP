@@ -398,11 +398,7 @@ public sealed class BiometricAttendanceService : IBiometricAttendanceService
 
         var breakWindow = AttendanceTimelineEvaluator.ResolveBreakWindow(
             record.Date,
-            ctx.ResolvedShift.ShiftStart,
-            ctx.ResolvedShift.RosterAssignment?.BreakStart ?? ctx.ResolvedShift.BreakStart,
-            ctx.ResolvedShift.RosterAssignment?.BreakEnd ?? ctx.ResolvedShift.BreakEnd,
-            ctx.ResolvedShift.RosterAssignment?.IsBreakPaid ?? ctx.ResolvedShift.IsBreakPaid,
-            ctx.ResolvedShift.IsOvernightShift,
+            ctx.ResolvedShift,
             ctx.Rules,
             record.IsNightShift);
 
@@ -655,7 +651,7 @@ public sealed class BiometricAttendanceService : IBiometricAttendanceService
                 record.OvertimeMinutes = 0;
                 record.IsOvertimeApproved = false;
             }
-            else if (request.ApproveOvertime == true || record.ShiftPayMultiplier != null)
+            else if (request.ApproveOvertime == true)
             {
                 record.IsOvertimeApproved = true;
             }
@@ -705,15 +701,24 @@ public sealed class BiometricAttendanceService : IBiometricAttendanceService
 
             if (record.FirstPunchIn.HasValue && record.LastPunchOut.HasValue)
             {
-                var worked = (int)(record.LastPunchOut.Value.ToTimeSpan() - record.FirstPunchIn.Value.ToTimeSpan()).TotalMinutes;
-                if (worked < 0) worked += 1440;
-                record.WorkedMinutes = Math.Max(0, worked);
+                var sessionInDt = record.Date.ToDateTime(record.FirstPunchIn.Value);
+                var sessionOutDt = record.LastPunchOut.Value >= record.FirstPunchIn.Value
+                    ? record.Date.ToDateTime(record.LastPunchOut.Value)
+                    : record.Date.AddDays(1).ToDateTime(record.LastPunchOut.Value);
+                var worked = Math.Max(0, (int)(sessionOutDt - sessionInDt).TotalMinutes);
+                record.WorkedMinutes = worked;
 
                 var shiftDuration = ctx.ResolvedShift.ShiftDurationMinutes > 0
                     ? ctx.ResolvedShift.ShiftDurationMinutes
                     : (record.Employee.ShiftDefinition?.ShiftDurationMinutes ?? 540);
-                record.OvertimeMinutes = Math.Max(0, record.WorkedMinutes - shiftDuration);
-                record.PayableMinutes = record.WorkedMinutes + record.PaidBreakMinutes + record.AuthorizedPaidAbsenceMinutes;
+                var effectiveNight = request.ApproveAsNightShift ?? (record.IsNightShift || ctx.ResolvedShift.IsOvernightShift);
+                var eligibleWorked = AttendanceTimelineEvaluator.ComputeShiftWindowMinutes(
+                    sessionInDt,
+                    sessionOutDt,
+                    record.Date.ToDateTime(ctx.ResolvedShift.ShiftStart),
+                    !record.IsWeekend && !record.IsHoliday && shiftDuration > 0 && !(effectiveNight && !ctx.ResolvedShift.IsOvernightShift));
+                record.OvertimeMinutes = Math.Max(0, eligibleWorked - shiftDuration);
+                record.PayableMinutes = eligibleWorked + record.PaidBreakMinutes + record.AuthorizedPaidAbsenceMinutes;
 
                 record.PunchTimelineJson = AttendanceTimelineEvaluator.SerializeTimeline([
                     new PunchTimelineItemDto
@@ -1011,6 +1016,7 @@ public sealed class BiometricAttendanceService : IBiometricAttendanceService
                 }
             }
 
+            int eligibleWorked = record.WorkedMinutes;
             if (!record.FirstPunchIn.HasValue && record.LastPunchOut.HasValue)
             {
                 // Missing morning check-in (employee checked out in evening)
@@ -1021,14 +1027,15 @@ public sealed class BiometricAttendanceService : IBiometricAttendanceService
                 var diff = (int)(record.LastPunchOut.Value.ToTimeSpan() - shiftStart.ToTimeSpan()).TotalMinutes;
                 if (diff < 0) diff += 1440;
                 record.WorkedMinutes = Math.Max(0, diff);
+                eligibleWorked = record.WorkedMinutes;
 
                 var shiftDuration = hasRoster && roster != null
                     ? roster.ShiftDurationMinutes
                     : (record.Employee.ShiftDefinition?.ShiftDurationMinutes ?? 540);
 
-                if (record.WorkedMinutes > shiftDuration)
+                if (eligibleWorked > shiftDuration)
                 {
-                    record.OvertimeMinutes = record.WorkedMinutes - shiftDuration;
+                    record.OvertimeMinutes = eligibleWorked - shiftDuration;
                 }
             }
             else
@@ -1037,22 +1044,35 @@ public sealed class BiometricAttendanceService : IBiometricAttendanceService
                 record.LastPunchOut = punchOut;
                 if (record.FirstPunchIn.HasValue)
                 {
-                    var diff = (int)(punchOut.ToTimeSpan() - record.FirstPunchIn.Value.ToTimeSpan()).TotalMinutes;
-                    if (diff < 0) diff += 1440;
-                    record.WorkedMinutes = Math.Max(0, diff);
+                    var sessionInDt = record.Date.ToDateTime(record.FirstPunchIn.Value);
+                    var sessionOutDt = punchOut >= record.FirstPunchIn.Value
+                        ? record.Date.ToDateTime(punchOut)
+                        : record.Date.AddDays(1).ToDateTime(punchOut);
+                    record.WorkedMinutes = Math.Max(0, (int)(sessionOutDt - sessionInDt).TotalMinutes);
 
+                    var shiftStart = hasRoster && roster != null
+                        ? roster.ShiftStart
+                        : (record.Employee.ShiftDefinition?.ShiftStart ?? new TimeOnly(8, 0));
                     var shiftDuration = hasRoster && roster != null
                         ? roster.ShiftDurationMinutes
                         : (record.Employee.ShiftDefinition?.ShiftDurationMinutes ?? 540);
+                    bool isRosterOrDefOvernight = (hasRoster && roster != null && roster.IsOvernightShift)
+                        || (record.Employee.ShiftDefinition?.IsOvernightShift ?? false);
 
-                    if (record.WorkedMinutes > shiftDuration)
+                    eligibleWorked = AttendanceTimelineEvaluator.ComputeShiftWindowMinutes(
+                        sessionInDt,
+                        sessionOutDt,
+                        record.Date.ToDateTime(shiftStart),
+                        !record.IsWeekend && !record.IsHoliday && shiftDuration > 0 && !(record.IsNightShift && !isRosterOrDefOvernight));
+
+                    if (eligibleWorked > shiftDuration)
                     {
-                        record.OvertimeMinutes = record.WorkedMinutes - shiftDuration;
+                        record.OvertimeMinutes = eligibleWorked - shiftDuration;
                     }
                 }
             }
 
-            record.PayableMinutes = record.WorkedMinutes + record.PaidBreakMinutes + record.AuthorizedPaidAbsenceMinutes;
+            record.PayableMinutes = eligibleWorked + record.PaidBreakMinutes + record.AuthorizedPaidAbsenceMinutes;
             record.IsBaseWageApproved = request.ApproveBaseWage;
             record.HasException = false;
             record.IsSinglePunchMissing = false;
