@@ -32,6 +32,7 @@ public sealed class ShiftDefinition
     public TimeOnly? BreakStart { get; set; }
     public TimeOnly? BreakEnd { get; set; }
     public bool? IsBreakPaid { get; set; }
+    public string? BreakByDayJson { get; set; }
 
     public bool IsActive { get; set; } = true;
 

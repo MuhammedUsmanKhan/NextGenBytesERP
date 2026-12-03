@@ -2053,6 +2053,9 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                         .HasMaxLength(256)
                         .HasColumnType("nvarchar(256)");
 
+                    b.Property<string>("DefaultBreakByDayJson")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<TimeOnly?>("DefaultBreakEnd")
                         .HasColumnType("time");
 
@@ -3407,6 +3410,9 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("BreakByDayJson")
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<TimeOnly?>("BreakEnd")
                         .HasColumnType("time");

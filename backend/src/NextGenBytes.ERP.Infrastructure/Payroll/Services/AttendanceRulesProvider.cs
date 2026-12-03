@@ -66,6 +66,10 @@ public sealed class AttendanceRulesProvider : IAttendanceRulesProvider
         {
             return ApiResponse<AttendanceRulesDto>.Fail("Default break start and break end times cannot be identical.");
         }
+        if (!DayBreakScheduleHelper.ValidateAndSerialize(request.DefaultBreakByDay, out var defaultBreakByDayJson, out var breakDayError))
+        {
+            return ApiResponse<AttendanceRulesDto>.Fail(breakDayError ?? "Invalid day-of-week break schedule.");
+        }
 
         var entity = await _context.CompanyAttendanceRules.FirstOrDefaultAsync(ct);
 
@@ -95,6 +99,7 @@ public sealed class AttendanceRulesProvider : IAttendanceRulesProvider
         entity.DefaultBreakStart = request.DefaultBreakStart;
         entity.DefaultBreakEnd = request.DefaultBreakEnd;
         entity.DefaultIsBreakPaid = request.DefaultIsBreakPaid;
+        entity.DefaultBreakByDayJson = defaultBreakByDayJson;
         entity.MidShiftAbsencePolicy = request.MidShiftAbsencePolicy;
         entity.EarlyLeavePolicy = request.EarlyLeavePolicy;
         entity.MinWorkSessionMinutes = request.MinWorkSessionMinutes > 0 ? request.MinWorkSessionMinutes : 10;
@@ -127,6 +132,7 @@ public sealed class AttendanceRulesProvider : IAttendanceRulesProvider
             DefaultBreakStart = entity.DefaultBreakStart,
             DefaultBreakEnd = entity.DefaultBreakEnd,
             DefaultIsBreakPaid = entity.DefaultIsBreakPaid,
+            DefaultBreakByDay = DayBreakScheduleHelper.Deserialize(entity.DefaultBreakByDayJson),
             MidShiftAbsencePolicy = entity.MidShiftAbsencePolicy,
             EarlyLeavePolicy = entity.EarlyLeavePolicy,
             MinWorkSessionMinutes = entity.MinWorkSessionMinutes,

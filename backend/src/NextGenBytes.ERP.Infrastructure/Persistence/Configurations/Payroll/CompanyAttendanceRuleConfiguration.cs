@@ -60,6 +60,10 @@ public sealed class CompanyAttendanceRuleConfiguration : IEntityTypeConfiguratio
             .IsRequired()
             .HasDefaultValue(true);
 
+        builder.Property(x => x.DefaultBreakByDayJson)
+            .HasColumnType("nvarchar(max)")
+            .IsRequired(false);
+
         builder.Property(x => x.MidShiftAbsencePolicy)
             .HasConversion<int>()
             .IsRequired()

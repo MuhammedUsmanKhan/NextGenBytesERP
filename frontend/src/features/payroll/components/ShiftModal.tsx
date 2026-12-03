@@ -3,10 +3,12 @@ import { X, Clock, Moon, CheckCircle2, Zap } from "lucide-react"
 import { useCreateShift, useUpdateShift } from "../hooks/useShifts"
 import {
   GraceDeductionMode,
+  type DayBreakScheduleItem,
   type ShiftDefinitionDto,
   type CreateShiftDefinitionRequest,
   type UpdateShiftDefinitionRequest,
 } from "@/types/biometric-attendance.types"
+import { WeekdayBreakScheduleEditor } from "./WeekdayBreakScheduleEditor"
 
 interface Props {
   isOpen: boolean
@@ -26,6 +28,7 @@ export default function ShiftModal({ isOpen, onClose, shift, departments }: Prop
   const [breakStart, setBreakStart] = useState("")
   const [breakEnd, setBreakEnd] = useState("")
   const [isBreakPaid, setIsBreakPaid] = useState(true)
+  const [breakByDay, setBreakByDay] = useState<DayBreakScheduleItem[]>([])
   const [isActive, setIsActive] = useState(true)
 
   const createMutation = useCreateShift()
@@ -43,6 +46,7 @@ export default function ShiftModal({ isOpen, onClose, shift, departments }: Prop
       setBreakStart(shift.breakStart ? shift.breakStart.substring(0, 5) : "")
       setBreakEnd(shift.breakEnd ? shift.breakEnd.substring(0, 5) : "")
       setIsBreakPaid(shift.isBreakPaid ?? true)
+      setBreakByDay(shift.breakByDay ?? [])
       setIsActive(shift.isActive ?? true)
     } else {
       setName("")
@@ -55,6 +59,7 @@ export default function ShiftModal({ isOpen, onClose, shift, departments }: Prop
       setBreakStart("")
       setBreakEnd("")
       setIsBreakPaid(true)
+      setBreakByDay([])
       setIsActive(true)
     }
   }, [shift, isOpen])
@@ -105,6 +110,7 @@ export default function ShiftModal({ isOpen, onClose, shift, departments }: Prop
         breakStart: hasBreakOverride ? formattedBreakStart : null,
         breakEnd: hasBreakOverride ? formattedBreakEnd : null,
         isBreakPaid: hasBreakOverride ? isBreakPaid : null,
+        breakByDay: !isOvernight ? breakByDay : [],
         nightShiftStart: isOvernight ? formattedStart : "18:00:00",
         nightShiftEnd: isOvernight ? formattedEnd : "06:00:00",
         earlyArrivalMarginMinutes: 120,
@@ -133,6 +139,7 @@ export default function ShiftModal({ isOpen, onClose, shift, departments }: Prop
         breakStart: hasBreakOverride ? formattedBreakStart : null,
         breakEnd: hasBreakOverride ? formattedBreakEnd : null,
         isBreakPaid: hasBreakOverride ? isBreakPaid : null,
+        breakByDay: !isOvernight ? breakByDay : [],
         nightShiftStart: isOvernight ? formattedStart : "18:00:00",
         nightShiftEnd: isOvernight ? formattedEnd : "06:00:00",
         earlyArrivalMarginMinutes: 120,
@@ -390,6 +397,12 @@ export default function ShiftModal({ isOpen, onClose, shift, departments }: Prop
                   <span className="text-xs font-medium text-slate-700">Paid Break</span>
                 </label>
               </div>
+              <WeekdayBreakScheduleEditor
+                value={breakByDay}
+                onChange={setBreakByDay}
+                defaultIsPaid={isBreakPaid}
+                helperNote="Optionally assign different break hours per weekday (e.g., Mon–Thu & Sat standard, Friday longer)."
+              />
             </div>
           )}
 

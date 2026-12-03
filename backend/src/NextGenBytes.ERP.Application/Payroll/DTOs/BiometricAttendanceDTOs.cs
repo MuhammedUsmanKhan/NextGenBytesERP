@@ -164,6 +164,7 @@ public sealed class ShiftDefinitionDto
     public TimeOnly? BreakStart { get; init; }
     public TimeOnly? BreakEnd { get; init; }
     public bool? IsBreakPaid { get; init; }
+    public List<DayBreakScheduleItemDto> BreakByDay { get; init; } = [];
 
     public bool IsOvernightShift { get; init; }
     public TimeOnly NightShiftStart { get; init; }
@@ -192,6 +193,7 @@ public sealed class CreateShiftDefinitionRequest
     public TimeOnly? BreakStart { get; init; }
     public TimeOnly? BreakEnd { get; init; }
     public bool? IsBreakPaid { get; init; }
+    public List<DayBreakScheduleItemDto> BreakByDay { get; init; } = [];
 
     public bool IsOvernightShift { get; init; } = false;
     public TimeOnly NightShiftStart { get; init; } = new(18, 0);
@@ -217,6 +219,7 @@ public sealed class UpdateShiftDefinitionRequest
     public TimeOnly? BreakStart { get; init; }
     public TimeOnly? BreakEnd { get; init; }
     public bool? IsBreakPaid { get; init; }
+    public List<DayBreakScheduleItemDto> BreakByDay { get; init; } = [];
 
     public bool IsOvernightShift { get; init; }
     public TimeOnly NightShiftStart { get; init; }

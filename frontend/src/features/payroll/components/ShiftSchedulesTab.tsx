@@ -176,12 +176,17 @@ export default function ShiftSchedulesTab({ departments }: Props) {
                   </div>
 
                   {!shift.isOvernightShift && (
-                    <div className="text-[11px] text-slate-500 flex items-center justify-between">
+                    <div className="text-[11px] text-slate-500 flex items-center justify-between gap-2">
                       <span>Fixed Break:</span>
-                      <span className="font-medium text-slate-700 font-mono">
+                      <span className="font-medium text-slate-700 font-mono text-right">
                         {shift.breakStart && shift.breakEnd
                           ? `${shift.breakStart.substring(0, 5)}–${shift.breakEnd.substring(0, 5)} (${shift.isBreakPaid === false ? "Unpaid" : "Paid"})`
                           : "Company Default"}
+                        {shift.breakByDay && shift.breakByDay.length > 0 && (
+                          <span className="ml-1.5 font-sans text-[10px] font-semibold px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 border border-sky-200">
+                            +{shift.breakByDay.length} day rule{shift.breakByDay.length > 1 ? "s" : ""}
+                          </span>
+                        )}
                       </span>
                     </div>
                   )}

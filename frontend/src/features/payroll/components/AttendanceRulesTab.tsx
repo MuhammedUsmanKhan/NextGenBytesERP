@@ -17,6 +17,7 @@ import {
   GraceDeductionMode,
   type UpdateAttendanceRulesRequest,
 } from "@/types/biometric-attendance.types"
+import { WeekdayBreakScheduleEditor } from "./WeekdayBreakScheduleEditor"
 
 export default function AttendanceRulesTab() {
   const { data: rules, isLoading, isError, refetch } = useAttendanceRules()
@@ -38,6 +39,7 @@ export default function AttendanceRulesTab() {
     defaultBreakStart: null,
     defaultBreakEnd: null,
     defaultIsBreakPaid: true,
+    defaultBreakByDay: [],
     midShiftAbsencePolicy: AbsenceHandlingMode.RequireHrReview,
     earlyLeavePolicy: AbsenceHandlingMode.RequireHrReview,
     minWorkSessionMinutes: 10,
@@ -63,6 +65,7 @@ export default function AttendanceRulesTab() {
         defaultBreakStart: rules.defaultBreakStart ? rules.defaultBreakStart.slice(0, 5) : null,
         defaultBreakEnd: rules.defaultBreakEnd ? rules.defaultBreakEnd.slice(0, 5) : null,
         defaultIsBreakPaid: rules.defaultIsBreakPaid ?? true,
+        defaultBreakByDay: rules.defaultBreakByDay ?? [],
         midShiftAbsencePolicy: rules.midShiftAbsencePolicy ?? AbsenceHandlingMode.RequireHrReview,
         earlyLeavePolicy: rules.earlyLeavePolicy ?? AbsenceHandlingMode.RequireHrReview,
         minWorkSessionMinutes: rules.minWorkSessionMinutes ?? 10,
@@ -89,6 +92,7 @@ export default function AttendanceRulesTab() {
       defaultBreakStart: null,
       defaultBreakEnd: null,
       defaultIsBreakPaid: true,
+      defaultBreakByDay: [],
       midShiftAbsencePolicy: AbsenceHandlingMode.RequireHrReview,
       earlyLeavePolicy: AbsenceHandlingMode.RequireHrReview,
       minWorkSessionMinutes: 10,
@@ -496,42 +500,50 @@ export default function AttendanceRulesTab() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-              {/* Fixed Break Window */}
-              <div className="p-4 rounded-xl bg-sky-50/50 border border-sky-200/70 space-y-3">
-                <div className="text-xs font-bold text-slate-800">Company Fixed Break Window (Day Shifts)</div>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+              {/* Fixed Break Window + Day-of-Week Overrides */}
+              <div className="lg:row-span-2 p-4 rounded-xl bg-sky-50/50 border border-sky-200/70 space-y-3">
+                <div className="text-xs font-bold text-slate-900">Company Fixed Break Window (Day Shifts)</div>
                 <div className="grid grid-cols-2 gap-2.5">
                   <div>
-                    <label className="block text-[11px] font-medium text-slate-600 mb-1">Break Start</label>
+                    <label htmlFor="default-break-start" className="block text-[11px] font-medium text-slate-700 mb-1">Break Start</label>
                     <input
+                      id="default-break-start"
                       type="time"
                       value={formData.defaultBreakStart || ""}
                       onChange={(e) => setFormData({ ...formData, defaultBreakStart: e.target.value || null })}
-                      className="w-full px-2.5 py-1.5 text-xs font-mono border border-slate-300 rounded-lg bg-white"
+                      className="w-full px-2.5 py-1.5 text-xs font-mono border border-slate-300 rounded-lg bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-medium text-slate-600 mb-1">Break End</label>
+                    <label htmlFor="default-break-end" className="block text-[11px] font-medium text-slate-700 mb-1">Break End</label>
                     <input
+                      id="default-break-end"
                       type="time"
                       value={formData.defaultBreakEnd || ""}
                       onChange={(e) => setFormData({ ...formData, defaultBreakEnd: e.target.value || null })}
-                      className="w-full px-2.5 py-1.5 text-xs font-mono border border-slate-300 rounded-lg bg-white"
+                      className="w-full px-2.5 py-1.5 text-xs font-mono border border-slate-300 rounded-lg bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
                     />
                   </div>
                 </div>
-                <label className="flex items-center gap-2 cursor-pointer text-xs text-slate-700 font-medium">
+                <label className="flex items-center gap-2 cursor-pointer text-xs text-slate-800 font-medium">
                   <input
                     type="checkbox"
                     checked={formData.defaultIsBreakPaid}
                     onChange={(e) => setFormData({ ...formData, defaultIsBreakPaid: e.target.checked })}
-                    className="rounded border-slate-300 text-blue-600"
+                    className="rounded border-slate-300 text-blue-600 focus:ring-blue-600"
                   />
                   <span>Scheduled break is fully Paid</span>
                 </label>
-                <p className="text-[11px] text-slate-500">
+                <p className="text-[11px] text-slate-600">
                   Fixed timing (no shifting). Night shifts automatically exclude daytime breaks unless overridden per shift.
                 </p>
+
+                <WeekdayBreakScheduleEditor
+                  value={formData.defaultBreakByDay ?? []}
+                  onChange={(items) => setFormData({ ...formData, defaultBreakByDay: items })}
+                  defaultIsPaid={formData.defaultIsBreakPaid}
+                />
               </div>
 
               {/* Absence Handling Modes */}

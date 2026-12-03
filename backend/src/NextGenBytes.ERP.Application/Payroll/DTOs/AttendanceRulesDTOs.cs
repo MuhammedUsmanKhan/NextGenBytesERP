@@ -1,7 +1,111 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json;
 using NextGenBytes.ERP.Domain.Payroll.Enums;
 
 namespace NextGenBytes.ERP.Application.Payroll.DTOs;
+
+public sealed record DayBreakScheduleItemDto
+{
+    public DayOfWeek DayOfWeek { get; init; }
+    public TimeOnly? BreakStart { get; init; }
+    public TimeOnly? BreakEnd { get; init; }
+    public bool? IsBreakPaid { get; init; }
+    public bool NoBreak { get; init; }
+}
+
+public static class DayBreakScheduleHelper
+{
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+    };
+
+    public static bool ValidateAndSerialize(
+        IReadOnlyList<DayBreakScheduleItemDto>? items,
+        out string? json,
+        out string? error)
+    {
+        json = null;
+        error = null;
+
+        if (items is null || items.Count == 0)
+            return true;
+
+        var seenDays = new HashSet<DayOfWeek>();
+        var normalized = new List<DayBreakScheduleItemDto>();
+
+        foreach (var item in items)
+        {
+            if (!Enum.IsDefined(item.DayOfWeek))
+            {
+                error = $"Invalid day of week: {item.DayOfWeek}.";
+                return false;
+            }
+
+            if (!seenDays.Add(item.DayOfWeek))
+            {
+                error = $"Duplicate break schedule entry for {item.DayOfWeek}.";
+                return false;
+            }
+
+            if (item.NoBreak)
+            {
+                normalized.Add(new DayBreakScheduleItemDto
+                {
+                    DayOfWeek = item.DayOfWeek,
+                    BreakStart = null,
+                    BreakEnd = null,
+                    IsBreakPaid = null,
+                    NoBreak = true
+                });
+                continue;
+            }
+
+            if (!item.BreakStart.HasValue || !item.BreakEnd.HasValue)
+            {
+                error = $"Both break start and break end times are required for {item.DayOfWeek} (or mark it as No Break).";
+                return false;
+            }
+
+            if (item.BreakStart == item.BreakEnd)
+            {
+                error = $"Break start and break end times cannot be identical for {item.DayOfWeek}.";
+                return false;
+            }
+
+            normalized.Add(new DayBreakScheduleItemDto
+            {
+                DayOfWeek = item.DayOfWeek,
+                BreakStart = item.BreakStart,
+                BreakEnd = item.BreakEnd,
+                IsBreakPaid = item.IsBreakPaid,
+                NoBreak = false
+            });
+        }
+
+        var ordered = normalized
+            .OrderBy(i => i.DayOfWeek == DayOfWeek.Sunday ? 7 : (int)i.DayOfWeek)
+            .ToList();
+
+        json = JsonSerializer.Serialize(ordered, JsonOptions);
+        return true;
+    }
+
+    public static List<DayBreakScheduleItemDto> Deserialize(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+            return [];
+
+        try
+        {
+            return JsonSerializer.Deserialize<List<DayBreakScheduleItemDto>>(json, JsonOptions) ?? [];
+        }
+        catch
+        {
+            return [];
+        }
+    }
+}
 
 public sealed class AttendanceRulesDto
 {
@@ -43,6 +147,7 @@ public sealed class AttendanceRulesDto
     public TimeOnly? DefaultBreakStart { get; init; }
     public TimeOnly? DefaultBreakEnd { get; init; }
     public bool DefaultIsBreakPaid { get; init; } = true;
+    public List<DayBreakScheduleItemDto> DefaultBreakByDay { get; init; } = [];
     public NextGenBytes.ERP.Domain.Payroll.Enums.AbsenceHandlingMode MidShiftAbsencePolicy { get; init; } =
         NextGenBytes.ERP.Domain.Payroll.Enums.AbsenceHandlingMode.RequireHrReview;
     public NextGenBytes.ERP.Domain.Payroll.Enums.AbsenceHandlingMode EarlyLeavePolicy { get; init; } =
@@ -98,6 +203,7 @@ public sealed class UpdateAttendanceRulesRequest
     public TimeOnly? DefaultBreakStart { get; init; }
     public TimeOnly? DefaultBreakEnd { get; init; }
     public bool DefaultIsBreakPaid { get; init; } = true;
+    public List<DayBreakScheduleItemDto> DefaultBreakByDay { get; init; } = [];
     public NextGenBytes.ERP.Domain.Payroll.Enums.AbsenceHandlingMode MidShiftAbsencePolicy { get; init; } =
         NextGenBytes.ERP.Domain.Payroll.Enums.AbsenceHandlingMode.RequireHrReview;
     public NextGenBytes.ERP.Domain.Payroll.Enums.AbsenceHandlingMode EarlyLeavePolicy { get; init; } =

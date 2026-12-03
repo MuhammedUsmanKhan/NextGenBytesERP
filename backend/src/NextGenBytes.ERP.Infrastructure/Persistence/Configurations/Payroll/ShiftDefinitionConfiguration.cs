@@ -56,6 +56,10 @@ public sealed class ShiftDefinitionConfiguration : IEntityTypeConfiguration<Shif
         builder.Property(x => x.IsBreakPaid)
             .IsRequired(false);
 
+        builder.Property(x => x.BreakByDayJson)
+            .HasColumnType("nvarchar(max)")
+            .IsRequired(false);
+
         builder.Property(x => x.IsActive)
             .IsRequired()
             .HasDefaultValue(true);

@@ -32,6 +32,7 @@ public sealed class CompanyAttendanceRule
     public TimeOnly? DefaultBreakStart { get; set; }
     public TimeOnly? DefaultBreakEnd { get; set; }
     public bool DefaultIsBreakPaid { get; set; } = true;
+    public string? DefaultBreakByDayJson { get; set; }
     public AbsenceHandlingMode MidShiftAbsencePolicy { get; set; } = AbsenceHandlingMode.RequireHrReview;
     public AbsenceHandlingMode EarlyLeavePolicy { get; set; } = AbsenceHandlingMode.RequireHrReview;
     public int MinWorkSessionMinutes { get; set; } = 10;

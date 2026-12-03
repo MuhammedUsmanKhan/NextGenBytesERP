@@ -28,6 +28,7 @@ import {
   Radio,
 } from "lucide-react"
 import { EmployeeCombobox } from "./EmployeeCombobox"
+import { getMonthBounds } from "@/lib/time-format"
 import { useDefinitionList } from "@/hooks"
 import { useMonthAttendance, useBulkUpsertAttendance, useRevertBiometric, useForceRecalculate } from "../hooks/useAttendance"
 import { useEmployeeList } from "../hooks/useEmployees"
@@ -111,8 +112,9 @@ interface EditableRow {
 }
 
 export default function AttendancePage() {
+  const initialBounds = getMonthBounds()
   const [activeTab, setActiveTab] = useState<ActiveTab>("roster")
-  const [monthYear, setMonthYear] = useState("2026-08")
+  const [monthYear, setMonthYear] = useState(initialBounds.monthYear)
   const [category, setCategory] = useState("")
   const [rows, setRows] = useState<Record<string, EditableRow>>({})
 
@@ -127,8 +129,8 @@ export default function AttendancePage() {
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>("")
 
   // Daily punch filters & pagination
-  const [dailyStartDate, setDailyStartDate] = useState("2026-08-01")
-  const [dailyEndDate, setDailyEndDate] = useState("2026-08-31")
+  const [dailyStartDate, setDailyStartDate] = useState(initialBounds.startDate)
+  const [dailyEndDate, setDailyEndDate] = useState(initialBounds.endDate)
   const [dailyHasException, setDailyHasException] = useState<boolean | undefined>(undefined)
   const [dailyPage, setDailyPage] = useState(1)
   const [dailyPageSize, setDailyPageSize] = useState(50)
@@ -1506,13 +1508,14 @@ export default function AttendancePage() {
               <button
                 type="button"
                 onClick={() => {
-                  setDailyStartDate("2026-08-01")
-                  setDailyEndDate("2026-08-31")
+                  const current = getMonthBounds()
+                  setDailyStartDate(current.startDate)
+                  setDailyEndDate(current.endDate)
                   setDailyPage(1)
                 }}
                 className="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 border border-blue-200 font-semibold text-[11px] hover:bg-blue-100 cursor-pointer"
               >
-                August 2026
+                Current Month
               </button>
               <button
                 type="button"

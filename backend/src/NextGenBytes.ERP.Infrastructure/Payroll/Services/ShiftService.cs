@@ -18,36 +18,14 @@ public sealed class ShiftService : IShiftService
 
     public async Task<ApiResponse<List<ShiftDefinitionDto>>> GetAllShiftsAsync()
     {
-        var shifts = await _context.ShiftDefinitions
+        var entities = await _context.ShiftDefinitions
             .Include(s => s.Department)
             .Include(s => s.Employees)
             .AsNoTracking()
             .OrderBy(s => s.Name)
-            .Select(s => new ShiftDefinitionDto
-            {
-                Id = s.Id,
-                Name = s.Name,
-                DepartmentId = s.DepartmentId,
-                DepartmentName = s.Department != null ? s.Department.Name : null,
-                ShiftStart = s.ShiftStart,
-                ShiftEnd = s.ShiftEnd,
-                ShiftDurationMinutes = s.ShiftDurationMinutes,
-                GraceLateMinutes = s.GraceLateMinutes,
-                GraceMode = s.GraceMode,
-                IsOvernightShift = s.IsOvernightShift,
-                BreakStart = s.BreakStart,
-                BreakEnd = s.BreakEnd,
-                IsBreakPaid = s.IsBreakPaid,
-                NightShiftStart = s.NightShiftStart,
-                NightShiftEnd = s.NightShiftEnd,
-                EarlyArrivalMarginMinutes = s.EarlyArrivalMarginMinutes,
-                LateArrivalMarginMinutes = s.LateArrivalMarginMinutes,
-                EarlyDepartureMarginMinutes = s.EarlyDepartureMarginMinutes,
-                MaxOvertimeMarginMinutes = s.MaxOvertimeMarginMinutes,
-                IsActive = s.IsActive,
-                AssignedEmployeeCount = s.Employees.Count
-            })
             .ToListAsync();
+
+        var shifts = entities.Select(MapToDto).ToList();
 
         return ApiResponse<List<ShiftDefinitionDto>>.Ok(shifts);
     }
@@ -63,31 +41,34 @@ public sealed class ShiftService : IShiftService
         if (s == null)
             return ApiResponse<ShiftDefinitionDto>.Fail("Shift definition not found.");
 
-        return ApiResponse<ShiftDefinitionDto>.Ok(new ShiftDefinitionDto
-        {
-            Id = s.Id,
-            Name = s.Name,
-            DepartmentId = s.DepartmentId,
-            DepartmentName = s.Department?.Name,
-            ShiftStart = s.ShiftStart,
-            ShiftEnd = s.ShiftEnd,
-            ShiftDurationMinutes = s.ShiftDurationMinutes,
-            GraceLateMinutes = s.GraceLateMinutes,
-            GraceMode = s.GraceMode,
-            IsOvernightShift = s.IsOvernightShift,
-            BreakStart = s.BreakStart,
-            BreakEnd = s.BreakEnd,
-            IsBreakPaid = s.IsBreakPaid,
-            NightShiftStart = s.NightShiftStart,
-            NightShiftEnd = s.NightShiftEnd,
-            EarlyArrivalMarginMinutes = s.EarlyArrivalMarginMinutes,
-            LateArrivalMarginMinutes = s.LateArrivalMarginMinutes,
-            EarlyDepartureMarginMinutes = s.EarlyDepartureMarginMinutes,
-            MaxOvertimeMarginMinutes = s.MaxOvertimeMarginMinutes,
-            IsActive = s.IsActive,
-            AssignedEmployeeCount = s.Employees.Count
-        });
+        return ApiResponse<ShiftDefinitionDto>.Ok(MapToDto(s));
     }
+
+    private static ShiftDefinitionDto MapToDto(ShiftDefinition s) => new()
+    {
+        Id = s.Id,
+        Name = s.Name,
+        DepartmentId = s.DepartmentId,
+        DepartmentName = s.Department?.Name,
+        ShiftStart = s.ShiftStart,
+        ShiftEnd = s.ShiftEnd,
+        ShiftDurationMinutes = s.ShiftDurationMinutes,
+        GraceLateMinutes = s.GraceLateMinutes,
+        GraceMode = s.GraceMode,
+        IsOvernightShift = s.IsOvernightShift,
+        BreakStart = s.BreakStart,
+        BreakEnd = s.BreakEnd,
+        IsBreakPaid = s.IsBreakPaid,
+        BreakByDay = DayBreakScheduleHelper.Deserialize(s.BreakByDayJson),
+        NightShiftStart = s.NightShiftStart,
+        NightShiftEnd = s.NightShiftEnd,
+        EarlyArrivalMarginMinutes = s.EarlyArrivalMarginMinutes,
+        LateArrivalMarginMinutes = s.LateArrivalMarginMinutes,
+        EarlyDepartureMarginMinutes = s.EarlyDepartureMarginMinutes,
+        MaxOvertimeMarginMinutes = s.MaxOvertimeMarginMinutes,
+        IsActive = s.IsActive,
+        AssignedEmployeeCount = s.Employees.Count
+    };
 
     public async Task<ApiResponse<ShiftDefinitionDto>> CreateShiftAsync(CreateShiftDefinitionRequest request, string userId)
     {
@@ -99,6 +80,9 @@ public sealed class ShiftService : IShiftService
 
         if (request.BreakStart.HasValue && request.BreakStart == request.BreakEnd)
             return ApiResponse<ShiftDefinitionDto>.Fail("Break start and break end times cannot be identical.");
+
+        if (!DayBreakScheduleHelper.ValidateAndSerialize(request.BreakByDay, out var breakByDayJson, out var breakDayError))
+            return ApiResponse<ShiftDefinitionDto>.Fail(breakDayError ?? "Invalid day-of-week break schedule.");
 
         var shift = new ShiftDefinition
         {
@@ -114,6 +98,7 @@ public sealed class ShiftService : IShiftService
             BreakStart = request.BreakStart,
             BreakEnd = request.BreakEnd,
             IsBreakPaid = request.IsBreakPaid,
+            BreakByDayJson = breakByDayJson,
             NightShiftStart = request.NightShiftStart,
             NightShiftEnd = request.NightShiftEnd,
             EarlyArrivalMarginMinutes = request.EarlyArrivalMarginMinutes > 0 ? request.EarlyArrivalMarginMinutes : 120,
@@ -139,6 +124,9 @@ public sealed class ShiftService : IShiftService
         if (request.BreakStart.HasValue && request.BreakStart == request.BreakEnd)
             return ApiResponse<ShiftDefinitionDto>.Fail("Break start and break end times cannot be identical.");
 
+        if (!DayBreakScheduleHelper.ValidateAndSerialize(request.BreakByDay, out var breakByDayJson, out var breakDayError))
+            return ApiResponse<ShiftDefinitionDto>.Fail(breakDayError ?? "Invalid day-of-week break schedule.");
+
         var shift = await _context.ShiftDefinitions.FindAsync(id);
         if (shift == null)
             return ApiResponse<ShiftDefinitionDto>.Fail("Shift definition not found.");
@@ -154,6 +142,7 @@ public sealed class ShiftService : IShiftService
         shift.BreakStart = request.BreakStart;
         shift.BreakEnd = request.BreakEnd;
         shift.IsBreakPaid = request.IsBreakPaid;
+        shift.BreakByDayJson = breakByDayJson;
         shift.NightShiftStart = request.NightShiftStart;
         shift.NightShiftEnd = request.NightShiftEnd;
         shift.EarlyArrivalMarginMinutes = request.EarlyArrivalMarginMinutes > 0 ? request.EarlyArrivalMarginMinutes : 120;

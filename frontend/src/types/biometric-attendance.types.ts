@@ -225,6 +225,16 @@ export interface BiometricUploadResponseDto {
   unmappedBiometricIds: string[]
 }
 
+export type WeekdayIndex = 0 | 1 | 2 | 3 | 4 | 5 | 6
+
+export interface DayBreakScheduleItem {
+  dayOfWeek: WeekdayIndex
+  breakStart?: string | null // HH:mm:ss
+  breakEnd?: string | null // HH:mm:ss
+  isBreakPaid?: boolean | null
+  noBreak: boolean
+}
+
 export interface ShiftDefinitionDto {
   id: string
   name: string
@@ -239,6 +249,7 @@ export interface ShiftDefinitionDto {
   breakStart?: string | null
   breakEnd?: string | null
   isBreakPaid?: boolean | null
+  breakByDay?: DayBreakScheduleItem[]
   nightShiftStart?: string
   nightShiftEnd?: string
   earlyArrivalMarginMinutes: number
@@ -261,6 +272,7 @@ export interface CreateShiftDefinitionRequest {
   breakStart?: string | null
   breakEnd?: string | null
   isBreakPaid?: boolean | null
+  breakByDay?: DayBreakScheduleItem[]
   nightShiftStart?: string
   nightShiftEnd?: string
   earlyArrivalMarginMinutes?: number
@@ -281,6 +293,7 @@ export interface UpdateShiftDefinitionRequest {
   breakStart?: string | null
   breakEnd?: string | null
   isBreakPaid?: boolean | null
+  breakByDay?: DayBreakScheduleItem[]
   nightShiftStart?: string
   nightShiftEnd?: string
   earlyArrivalMarginMinutes?: number
@@ -333,6 +346,7 @@ export interface AttendanceRulesDto {
   defaultBreakStart?: string | null
   defaultBreakEnd?: string | null
   defaultIsBreakPaid: boolean
+  defaultBreakByDay?: DayBreakScheduleItem[]
   midShiftAbsencePolicy: AbsenceHandlingMode
   earlyLeavePolicy: AbsenceHandlingMode
   minWorkSessionMinutes: number
@@ -358,6 +372,7 @@ export interface UpdateAttendanceRulesRequest {
   defaultBreakStart?: string | null
   defaultBreakEnd?: string | null
   defaultIsBreakPaid: boolean
+  defaultBreakByDay?: DayBreakScheduleItem[]
   midShiftAbsencePolicy: AbsenceHandlingMode
   earlyLeavePolicy: AbsenceHandlingMode
   minWorkSessionMinutes: number
