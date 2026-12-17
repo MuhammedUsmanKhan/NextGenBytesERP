@@ -5,7 +5,7 @@ import { ComingSoonOverlay } from "@/components/shared/ComingSoonOverlay"
 
 export default function Settings() {
   const addNotification = useNotificationStore((s) => s.addNotification)
-  const [erpName, setErpName] = useState("NexusERP Enterprise")
+  const [erpName, setErpName] = useState("NextGenBytes ERP Enterprise")
   const [currency, setCurrency] = useState("USD")
   const [threshold, setThreshold] = useState("15")
   const [emailAlerts, setEmailAlerts] = useState(true)

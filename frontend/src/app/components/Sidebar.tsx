@@ -162,21 +162,26 @@ export function Sidebar() {
   return (
     <aside
       className={cn(
-        "flex flex-col border-r border-slate-100 bg-white flex-shrink-0 relative select-none transition-[width] duration-200 ease-in-out",
+        "flex flex-col border-r border-slate-100 bg-white dark:border-[#16224a] dark:bg-[#040920] flex-shrink-0 relative select-none transition-[width] duration-200 ease-in-out",
         collapsed ? "w-[76px]" : "w-[260px]"
       )}
     >
-      <div className="flex h-16 items-center border-b border-slate-100 px-4 overflow-hidden">
-        <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-600 shadow-md shadow-blue-100">
-            <span className="text-lg font-bold text-white font-display">E</span>
-          </div>
-          {!collapsed && (
-            <span className="truncate text-lg font-bold text-slate-900 font-display tracking-tight">
-              NexusERP
+      <div className="flex h-20 items-center justify-center border-b border-slate-100 dark:border-[#16224a] px-3 overflow-hidden bg-[#010417]">
+        {collapsed ? (
+          <div className="mx-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-[#1E2D5C] bg-[#010417] shadow-sm">
+            <span className="font-mono text-lg font-extrabold tracking-tighter text-white">
+              [<span className="text-[#0FA0F1]">N</span>]
             </span>
-          )}
-        </div>
+          </div>
+        ) : (
+          <div className="flex items-center justify-center w-full py-1.5">
+            <img
+              src="/nextgenbytes-logo.jpg"
+              alt="NextGenBytes — Powering Your Digital Future"
+              className="h-16 w-auto max-w-full object-contain"
+            />
+          </div>
+        )}
       </div>
 
       <nav className="flex-1 space-y-1 px-3 py-4 overflow-y-auto">

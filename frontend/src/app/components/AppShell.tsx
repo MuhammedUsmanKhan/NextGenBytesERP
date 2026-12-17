@@ -27,7 +27,7 @@ export function AppShell() {
 
   return (
     <SidebarContext.Provider value={{ collapsed, setCollapsed }}>
-      <div className="flex h-screen overflow-hidden bg-slate-50/75 text-slate-900">
+      <div className="flex h-screen overflow-hidden bg-slate-50/75 text-slate-900 dark:bg-[#010417] dark:text-slate-100">
         <Sidebar />
         <div className="relative flex flex-1 flex-col overflow-y-auto overflow-x-hidden">
           <Header />

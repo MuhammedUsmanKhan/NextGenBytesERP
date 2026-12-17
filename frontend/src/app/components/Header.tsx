@@ -1,9 +1,10 @@
 import { useState, useRef, useEffect } from "react"
 import { useNavigate } from "react-router-dom"
 import { useQueryClient } from "@tanstack/react-query"
-import { Search, Bell, Check, Trash, LogOut, LogIn, CheckSquare } from "lucide-react"
+import { Search, Bell, Check, Trash, LogOut, LogIn, CheckSquare, Sun, Moon } from "lucide-react"
 import { useAuthStore } from "@/stores/auth.store"
 import { useNotificationStore } from "@/stores/notification.store"
+import { useThemeStore } from "@/stores/theme.store"
 import { logout, logoutAll } from "@/api/auth.api"
 import { toast } from "sonner"
 
@@ -12,6 +13,7 @@ export function Header() {
   const queryClient = useQueryClient()
   const currentUser = useAuthStore((s) => s.currentUser)
   const logoutStore = useAuthStore((s) => s.logout)
+  const { theme, toggleTheme } = useThemeStore()
   const {
     notifications,
     markAsRead,
@@ -72,7 +74,7 @@ export function Header() {
   const displayName = currentUser?.email?.split("@")[0] || "User"
 
   return (
-    <header className="sticky top-0 z-40 flex min-h-16 items-center justify-between border-b border-slate-100 bg-white px-6 select-none">
+    <header className="sticky top-0 z-40 flex min-h-16 items-center justify-between border-b border-slate-100 bg-white/95 dark:border-[#16224a] dark:bg-[#050a24]/95 backdrop-blur-md px-6 select-none">
       <div className="relative w-96">
         <span className="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none">
           <Search className="h-4 w-4 text-slate-400" />
@@ -94,7 +96,28 @@ export function Header() {
         )}
       </div>
 
-      <div className="flex items-center gap-4">
+      <div className="flex items-center gap-3">
+        {/* Theme Toggle */}
+        <button
+          type="button"
+          onClick={toggleTheme}
+          title={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
+          aria-label={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-[#1c2b59] dark:bg-[#0b122e] dark:text-slate-200 dark:hover:bg-[#172452] transition-colors cursor-pointer"
+        >
+          {theme === "dark" ? (
+            <>
+              <Sun className="h-4 w-4 text-amber-400" />
+              <span className="hidden sm:inline">Light</span>
+            </>
+          ) : (
+            <>
+              <Moon className="h-4 w-4 text-[#0FA0F1]" />
+              <span className="hidden sm:inline">Dark</span>
+            </>
+          )}
+        </button>
+
         {/* Notifications */}
         <div className="relative" ref={notificationRef}>
           <button

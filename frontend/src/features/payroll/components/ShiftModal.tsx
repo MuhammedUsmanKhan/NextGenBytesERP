@@ -157,15 +157,15 @@ export default function ShiftModal({ isOpen, onClose, shift, departments }: Prop
   const isSaving = createMutation.isPending || updateMutation.isPending
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs overflow-y-auto">
-      <div className="bg-white rounded-2xl shadow-2xl border border-slate-100 w-full max-w-xl flex flex-col my-8 animate-in fade-in zoom-in-95 duration-150">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-900/40 backdrop-blur-xs">
+      <div className="bg-white rounded-2xl shadow-2xl border border-slate-100 w-full max-w-xl max-h-[calc(100dvh-1rem)] sm:max-h-[90dvh] overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-150">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-blue-50 flex items-center justify-center text-blue-600">
+        <div className="flex items-start sm:items-center justify-between gap-3 px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-100 shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-blue-50 flex items-center justify-center text-blue-600 shrink-0">
               <Clock className="w-5 h-5" />
             </div>
-            <div>
+            <div className="min-w-0">
               <h3 className="text-base font-bold text-slate-900 font-display">
                 {shift ? "Edit Work Schedule & Shift Timing" : "Add New Work Schedule"}
               </h3>
@@ -175,15 +175,18 @@ export default function ShiftModal({ isOpen, onClose, shift, departments }: Prop
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+            aria-label="Close modal"
+            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+        <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
+          <div className="p-4 sm:p-6 space-y-4 overflow-y-auto flex-1 min-h-0">
           {/* Shift Name & Department */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
@@ -221,9 +224,9 @@ export default function ShiftModal({ isOpen, onClose, shift, departments }: Prop
 
           {/* Timings */}
           <div className="p-3.5 bg-slate-50/70 rounded-xl border border-slate-200/60 space-y-3">
-            <div className="text-xs font-semibold text-slate-700 flex items-center justify-between">
+            <div className="text-xs font-semibold text-slate-700 flex flex-wrap items-center justify-between gap-2">
               <span>Shift Timing & Working Hours</span>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="text-blue-600 font-mono font-bold">
                   {durationHours} Hours ({durationMinutes} mins)
                 </span>
@@ -236,7 +239,7 @@ export default function ShiftModal({ isOpen, onClose, shift, departments }: Prop
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-[11px] font-medium text-slate-600 mb-1">
                   Start Time (Check-In)
@@ -267,7 +270,7 @@ export default function ShiftModal({ isOpen, onClose, shift, departments }: Prop
 
           {/* Grace Period & Penalty Policy */}
           <div className="p-3.5 bg-slate-50/70 rounded-xl border border-slate-200/60 space-y-3">
-            <div className="text-xs font-semibold text-slate-700 flex items-center justify-between">
+            <div className="text-xs font-semibold text-slate-700 flex flex-wrap items-center justify-between gap-2">
               <span>Late Arrival Grace Window & Penalty Policy</span>
               <span className="text-amber-600 font-mono font-bold">
                 {graceLateMinutes} mins allowed
@@ -326,7 +329,7 @@ export default function ShiftModal({ isOpen, onClose, shift, departments }: Prop
 
           {/* Max Overtime Allowed */}
           <div className="p-3.5 bg-slate-50/70 rounded-xl border border-slate-200/60 space-y-2">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <label className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
                 <Zap className="w-3.5 h-3.5 text-amber-500" />
                 <span>Max Overtime Allowed for this Shift</span>
@@ -336,7 +339,7 @@ export default function ShiftModal({ isOpen, onClose, shift, departments }: Prop
               </span>
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
               <input
                 type="number"
                 min="1"
@@ -345,7 +348,7 @@ export default function ShiftModal({ isOpen, onClose, shift, departments }: Prop
                 required
                 value={maxOvertimeHours}
                 onChange={(e) => setMaxOvertimeHours(Number(e.target.value))}
-                className="w-28 text-sm rounded-lg border border-slate-200 px-3 py-1.5 text-slate-800 font-mono bg-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                className="w-full sm:w-28 text-sm rounded-lg border border-slate-200 px-3 py-1.5 text-slate-800 font-mono bg-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
               />
               <span className="text-[11px] text-slate-500">
                 Check-outs up to {maxOvertimeHours} hours past shift end will be recorded as overtime.
@@ -356,7 +359,7 @@ export default function ShiftModal({ isOpen, onClose, shift, departments }: Prop
           {/* Per-Shift Fixed Break Override (Day shifts only) */}
           {!isOvernight && (
             <div className="p-3.5 bg-sky-50/50 rounded-xl border border-sky-200/70 space-y-2.5">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-1">
                 <span className="text-xs font-semibold text-slate-800">
                   Fixed Scheduled Break Override (Optional)
                 </span>
@@ -364,7 +367,7 @@ export default function ShiftModal({ isOpen, onClose, shift, departments }: Prop
                   Leave empty to inherit Company Rules
                 </span>
               </div>
-              <div className="grid grid-cols-3 gap-2.5 items-end">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:items-end">
                 <div>
                   <label className="block text-[11px] font-medium text-slate-600 mb-1">
                     Break Start
@@ -419,8 +422,10 @@ export default function ShiftModal({ isOpen, onClose, shift, departments }: Prop
             </label>
           </div>
 
+          </div>
+
           {/* Footer Actions */}
-          <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
+          <div className="flex items-center justify-end gap-2.5 px-4 sm:px-6 py-3 sm:py-4 border-t border-slate-100 bg-white shrink-0">
             <button
               type="button"
               onClick={onClose}

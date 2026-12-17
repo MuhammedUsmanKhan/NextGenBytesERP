@@ -37,7 +37,7 @@ const reportData: Record<string, { metrics: { label: string; value: string }[]; 
       { label: "Net Revenue Earnings", value: "$209,320" },
       { label: "Operational Margin", value: "53% Profit" },
     ],
-    summary: "With outbound invoices reaching $394k and acquisition costs contained at $185k, NexusERP represents a robust business ledger.",
+    summary: "With outbound invoices reaching $394k and acquisition costs contained at $185k, NextGenBytes ERP represents a robust business ledger.",
   },
 }
 
@@ -278,7 +278,7 @@ export default function Reports() {
               </div>
 
               <div className="p-4 bg-slate-50 border-t border-slate-100 text-center text-[10px] text-slate-400 font-bold font-mono uppercase tracking-widest">
-                VERIFIED CORPORATE DOCUMENT • NexusERP v1.0
+                VERIFIED CORPORATE DOCUMENT • NextGenBytes ERP v1.0
               </div>
             </div>
           )}

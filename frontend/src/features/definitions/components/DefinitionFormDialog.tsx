@@ -29,6 +29,37 @@ export function DefinitionFormDialog<T extends z.ZodTypeAny>({
   isEditMode,
   children,
 }: DefinitionFormDialogProps<T>) {
+  "use no memo"
+
+  if (!open) return null
+
+  return (
+    <DefinitionFormDialogContent
+      onClose={onClose}
+      title={title}
+      schema={schema}
+      defaultValues={defaultValues}
+      onSubmit={onSubmit}
+      isSubmitting={isSubmitting}
+      isEditMode={isEditMode}
+    >
+      {children}
+    </DefinitionFormDialogContent>
+  )
+}
+
+function DefinitionFormDialogContent<T extends z.ZodTypeAny>({
+  onClose,
+  title,
+  schema,
+  defaultValues,
+  onSubmit,
+  isSubmitting,
+  isEditMode,
+  children,
+}: Omit<DefinitionFormDialogProps<T>, "open">) {
+  "use no memo"
+
   const resolver = (zodResolver as unknown as (schema: T) => Resolver<FormValuesOf<T>>)(schema)
 
   const form = useForm<FormValuesOf<T>>({
@@ -36,13 +67,12 @@ export function DefinitionFormDialog<T extends z.ZodTypeAny>({
     defaultValues: defaultValues as DefaultValues<FormValuesOf<T>>,
   })
 
-  useEffect(() => {
-    if (open) {
-      form.reset(defaultValues)
-    }
-  }, [open, defaultValues, form])
+  // Subscribe to formState.errors so validation errors always trigger a re-render
+  void form.formState.errors
 
-  if (!open) return null
+  useEffect(() => {
+    form.reset(defaultValues)
+  }, [defaultValues, form])
 
   return (
     <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center z-50 p-4">
@@ -50,6 +80,7 @@ export function DefinitionFormDialog<T extends z.ZodTypeAny>({
         <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
           <h3 className="text-sm font-bold text-slate-800">{title}</h3>
           <button
+            type="button"
             onClick={onClose}
             className="text-slate-400 hover:text-slate-600 font-bold hover:bg-slate-100 p-1 rounded-lg text-xs cursor-pointer"
           >
