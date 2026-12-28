@@ -9,7 +9,7 @@ interface SalesOrderItemsTableProps {
 }
 
 export function SalesOrderItemsTable({ items, onChange, disabled }: SalesOrderItemsTableProps) {
-  const { data: productsData } = useGetProducts({ pageSize: 100 })
+  const { data: productsData } = useGetProducts({ pageSize: 100, status: "Active", sellableOnly: true })
 
   const products = productsData?.items ?? []
 
@@ -106,8 +106,8 @@ export function SalesOrderItemsTable({ items, onChange, disabled }: SalesOrderIt
                       value={item.quantity || ""}
                       onChange={(e) => handleUpdateRow(index, "quantity", e.target.value)}
                       disabled={disabled}
-                      min="0"
-                      step="1"
+                      min="0.000000000000001"
+                      step="any"
                       className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all disabled:opacity-70"
                     />
                   </td>

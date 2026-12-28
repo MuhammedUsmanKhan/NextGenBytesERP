@@ -11,6 +11,7 @@ public sealed class SalesOrder
     public Guid CustomerId { get; set; }
     public Customer Customer { get; set; } = null!;
 
+    public string? Address { get; set; }
     public string? CustomerPurchaseOrderNumber { get; set; }
     public DateTime? ExpectedDeliveryDate { get; set; }
 
@@ -38,4 +39,5 @@ public sealed class SalesOrder
     public string? UpdatedBy { get; set; }
 
     public ICollection<SalesOrderItem> Items { get; set; } = [];
+    public ICollection<SalesOrderDepartment> SalesOrderDepartments { get; set; } = [];
 }

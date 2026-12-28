@@ -19,6 +19,9 @@ public sealed class SalesOrderConfiguration : IEntityTypeConfiguration<SalesOrde
         builder.Property(x => x.OrderDate)
             .IsRequired();
 
+        builder.Property(x => x.Address)
+            .HasMaxLength(500);
+
         builder.Property(x => x.CustomerPurchaseOrderNumber)
             .HasMaxLength(100);
 

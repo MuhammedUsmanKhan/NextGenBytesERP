@@ -1,19 +1,21 @@
-import { useEffect } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useNavigate, useParams } from "react-router-dom"
 import { useForm, useFieldArray, type Resolver } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
-import { ArrowLeft, Save, Loader2, Plus, Trash2 } from "lucide-react"
+import { Save, Loader2, Plus, Trash2, ChevronDown, Check, X } from "lucide-react"
 import { useGetSalesOrderById, useCreateSalesOrder, useUpdateSalesOrder, useGetProducts, useDefinitionList } from "@/hooks"
 import type { CustomerDto, WarehouseDto, DepartmentDto } from "@/types/definition.types"
+import { hasAtMostDecimalPlaces } from "@/lib/number-format"
 
 const schema = z.object({
   customerId: z.string().min(1, "Customer is required"),
+  address: z.string().max(500).optional().nullable(),
   orderDate: z.string().min(1, "Order date is required"),
   customerPurchaseOrderNumber: z.string().optional().nullable(),
   expectedDeliveryDate: z.string().optional().nullable(),
   warehouseId: z.string().optional().nullable(),
-  departmentId: z.string().optional().nullable(),
+  departmentIds: z.array(z.string()).optional(),
   cycleShot: z.string().optional().nullable(),
   remarks: z.string().optional().nullable(),
   discountAmount: z.coerce.number().min(0).optional(),
@@ -21,17 +23,60 @@ const schema = z.object({
   items: z.array(z.object({
     productId: z.string().min(1, "Product is required"),
     description: z.string().optional().nullable(),
-    quantity: z.coerce.number().min(1, "Qty must be > 0"),
+    quantity: z.coerce
+      .number()
+      .gt(0, "Qty must be > 0")
+      .refine((v) => hasAtMostDecimalPlaces(v, 15), "Max 15 decimal places"),
     unitPrice: z.coerce.number().min(0, "Price must be >= 0"),
   })).min(1, "At least one item is required"),
 })
 
 type FormValues = z.infer<typeof schema>
 
-export default function SalesOrderFormPage() {
+interface SalesOrderFormPageProps {
+  embedded?: boolean
+  orderId?: string | null
+  onSuccess?: (orderId?: string) => void
+}
+
+const createDefaultValues = (): FormValues => ({
+  customerId: "",
+  address: "",
+  orderDate: new Date().toISOString().split("T")[0],
+  customerPurchaseOrderNumber: "",
+  expectedDeliveryDate: "",
+  warehouseId: "",
+  departmentIds: [],
+  cycleShot: "",
+  remarks: "",
+  discountAmount: 0,
+  taxAmount: 0,
+  items: [],
+})
+
+export default function SalesOrderFormPage({
+  embedded = false,
+  orderId = null,
+  onSuccess,
+}: SalesOrderFormPageProps) {
+  "use no memo"
+
   const navigate = useNavigate()
-  const { id } = useParams<{ id: string }>()
+  const { id: routeId } = useParams<{ id: string }>()
+  const id = embedded ? (orderId ?? undefined) : routeId
   const isEdit = !!id
+  const [isDeptDropdownOpen, setIsDeptDropdownOpen] = useState(false)
+  const deptDropdownRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (deptDropdownRef.current && !deptDropdownRef.current.contains(event.target as Node)) {
+        setIsDeptDropdownOpen(false)
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside)
+    return () => document.removeEventListener("mousedown", handleClickOutside)
+  }, [])
 
   const { data: existingOrder, isLoading: isLoadingOrder } = useGetSalesOrderById(id ?? null)
   const createMutation = useCreateSalesOrder()
@@ -40,7 +85,7 @@ export default function SalesOrderFormPage() {
   const { data: customersData } = useDefinitionList("customers", { pageSize: 100 })
   const { data: warehousesData } = useDefinitionList("warehouses", { pageSize: 100 })
   const { data: departmentsData } = useDefinitionList("departments", { pageSize: 100 })
-  const { data: productsData } = useGetProducts({ pageSize: 100 })
+  const { data: productsData } = useGetProducts({ pageSize: 100, status: "Active", sellableOnly: true })
 
   const customers = (customersData?.items ?? []) as unknown as CustomerDto[]
   const warehouses = (warehousesData?.items ?? []) as unknown as WarehouseDto[]
@@ -57,19 +102,7 @@ export default function SalesOrderFormPage() {
     formState: { errors },
   } = useForm<FormValues>({
     resolver: zodResolver(schema) as Resolver<FormValues>,
-    defaultValues: {
-      customerId: "",
-      orderDate: new Date().toISOString().split("T")[0],
-      customerPurchaseOrderNumber: "",
-      expectedDeliveryDate: "",
-      warehouseId: "",
-      departmentId: "",
-      cycleShot: "",
-      remarks: "",
-      discountAmount: 0,
-      taxAmount: 0,
-      items: [],
-    },
+    defaultValues: createDefaultValues(),
   })
 
   const { fields, append, remove } = useFieldArray({ control, name: "items" })
@@ -78,11 +111,17 @@ export default function SalesOrderFormPage() {
     if (existingOrder && isEdit) {
       reset({
         customerId: existingOrder.customerId,
+        address: existingOrder.address ?? existingOrder.customerAddress ?? "",
         orderDate: existingOrder.orderDate.split("T")[0],
         customerPurchaseOrderNumber: existingOrder.customerPurchaseOrderNumber ?? "",
         expectedDeliveryDate: existingOrder.expectedDeliveryDate?.split("T")[0] ?? "",
         warehouseId: existingOrder.warehouseId ?? "",
-        departmentId: existingOrder.departmentId ?? "",
+        departmentIds:
+          existingOrder.departmentIds?.length
+            ? existingOrder.departmentIds
+            : existingOrder.departmentId
+              ? [existingOrder.departmentId]
+              : [],
         cycleShot: existingOrder.cycleShot ?? "",
         remarks: existingOrder.remarks ?? "",
         discountAmount: existingOrder.discountAmount,
@@ -94,6 +133,8 @@ export default function SalesOrderFormPage() {
           unitPrice: item.unitPrice,
         })),
       })
+    } else if (!isEdit) {
+      reset(createDefaultValues())
     }
   }, [existingOrder, isEdit, reset])
 
@@ -123,12 +164,15 @@ export default function SalesOrderFormPage() {
   }
 
   const onSubmit = (data: FormValues) => {
+    const selectedDepartmentIds = data.departmentIds ?? []
     const payload = {
       ...data,
+      address: data.address?.trim() ? data.address.trim() : null,
       customerPurchaseOrderNumber: data.customerPurchaseOrderNumber || null,
       expectedDeliveryDate: data.expectedDeliveryDate || null,
       warehouseId: data.warehouseId || null,
-      departmentId: data.departmentId || null,
+      departmentId: selectedDepartmentIds[0] ?? null,
+      departmentIds: selectedDepartmentIds,
       cycleShot: data.cycleShot || null,
       remarks: data.remarks || null,
       discountAmount: data.discountAmount ?? 0,
@@ -140,9 +184,23 @@ export default function SalesOrderFormPage() {
     }
 
     if (isEdit && id) {
-      updateMutation.mutate({ id, data: payload }, { onSuccess: () => navigate("/sales") })
+      updateMutation.mutate(
+        { id, data: payload },
+        {
+          onSuccess: (updated) => {
+            if (onSuccess) onSuccess(updated?.id ?? id)
+            else navigate("/sales")
+          },
+        }
+      )
     } else {
-      createMutation.mutate(payload, { onSuccess: () => navigate("/sales") })
+      createMutation.mutate(payload, {
+        onSuccess: (created) => {
+          reset(createDefaultValues())
+          if (onSuccess) onSuccess(created?.id)
+          else navigate("/sales")
+        },
+      })
     }
   }
 
@@ -156,26 +214,27 @@ export default function SalesOrderFormPage() {
 
   return (
     <div className="space-y-6 select-none">
-      <div className="flex items-center gap-2 text-xs text-slate-500 font-medium">
-        <span>Home</span><span>/</span><span>Sales</span><span>/</span><span className="text-slate-800">{isEdit ? "Edit Sales Order" : "Create Sales Order"}</span>
-      </div>
+      {!embedded && (
+        <div className="flex items-center gap-2 text-xs text-slate-500 font-medium">
+          <span>Home</span><span>/</span><span>Sales</span><span>/</span><span className="text-slate-800">{isEdit ? "Edit Sales Order" : "Create Sales Order"}</span>
+        </div>
+      )}
 
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <button onClick={() => navigate("/sales")} className="p-2 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer">
-            <ArrowLeft className="w-4 h-4 text-slate-600" />
-          </button>
-          <div>
-            <div className="flex items-center gap-3">
-              <h1 className="text-2xl font-bold text-slate-900 font-display">{isEdit ? "Edit Sales Order" : "Create Sales Order"}</h1>
-              {isClosed && <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-extrabold border bg-slate-100 text-slate-600 border-slate-200">Closed</span>}
-            </div>
-          </div>
+        <div className="flex items-center gap-3">
+          <h2 className={`${embedded ? "text-lg" : "text-2xl"} font-bold text-slate-900 font-display`}>
+            {isEdit ? `Edit Sales Order${existingOrder ? ` — ${existingOrder.salesOrderNumber}` : ""}` : "New Sales Order"}
+          </h2>
+          {isClosed && <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-extrabold border bg-slate-100 text-slate-600 border-slate-200">Closed</span>}
         </div>
         <div className="flex items-center gap-3">
-          <button onClick={() => navigate("/sales")} className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer">Cancel</button>
           {!isDisabled && (
-            <button onClick={handleSubmit(onSubmit)} disabled={isSubmitting} className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg text-xs font-bold hover:bg-blue-700 shadow-sm transition-all active:scale-95 cursor-pointer disabled:opacity-50">
+            <button
+              type="button"
+              onClick={handleSubmit(onSubmit)}
+              disabled={isSubmitting}
+              className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg text-xs font-bold hover:bg-blue-700 shadow-sm transition-all active:scale-95 cursor-pointer disabled:opacity-50"
+            >
               {isSubmitting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
               {isEdit ? "Update" : "Save"}
             </button>
@@ -189,11 +248,33 @@ export default function SalesOrderFormPage() {
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             <div>
               <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Customer *</label>
-              <select {...register("customerId")} disabled={isDisabled} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all bg-white disabled:opacity-70">
+              <select
+                {...register("customerId", {
+                  onChange: (e) => {
+                    const picked = customers.find((c) => c.id === e.target.value)
+                    const nextAddress = picked?.address?.trim()
+                    setValue("address", nextAddress && nextAddress !== "0" ? nextAddress : "", {
+                      shouldDirty: true,
+                    })
+                  },
+                })}
+                disabled={isDisabled}
+                className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all bg-white disabled:opacity-70"
+              >
                 <option value="">Select customer...</option>
                 {customers.map((c) => (<option key={c.id} value={c.id}>{c.companyName}</option>))}
               </select>
               {errors.customerId && <p className="text-xs text-red-500 mt-1">{errors.customerId.message}</p>}
+            </div>
+            <div>
+              <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Address</label>
+              <input
+                type="text"
+                {...register("address")}
+                disabled={isDisabled}
+                placeholder="Customer / delivery address"
+                className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all disabled:opacity-70"
+              />
             </div>
             <div>
               <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Order Date *</label>
@@ -215,12 +296,101 @@ export default function SalesOrderFormPage() {
                 {warehouses.map((w) => (<option key={w.id} value={w.id}>{w.name}</option>))}
               </select>
             </div>
-            <div>
-              <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Department</label>
-              <select {...register("departmentId")} disabled={isDisabled} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all bg-white disabled:opacity-70">
-                <option value="">Select department...</option>
-                {departments.map((d) => (<option key={d.id} value={d.id}>{d.name}</option>))}
-              </select>
+            <div ref={deptDropdownRef} className="relative">
+              <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">
+                Departments
+              </label>
+              <button
+                type="button"
+                disabled={isDisabled}
+                aria-expanded={isDeptDropdownOpen}
+                aria-haspopup="listbox"
+                onClick={() => setIsDeptDropdownOpen((prev) => !prev)}
+                className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs text-slate-700 bg-white flex items-center justify-between gap-2 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all disabled:opacity-70 cursor-pointer"
+              >
+                <span className="truncate text-left">
+                  {(() => {
+                    const selectedIds = watch("departmentIds") ?? []
+                    if (selectedIds.length === 0) return "Select departments..."
+                    const names = departments
+                      .filter((d) => selectedIds.includes(d.id))
+                      .map((d) => d.name)
+                    return names.length > 0 ? names.join(", ") : `${selectedIds.length} selected`
+                  })()}
+                </span>
+                <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              </button>
+
+              {(watch("departmentIds") ?? []).length > 0 && (
+                <div className="flex flex-wrap gap-1.5 mt-2">
+                  {departments
+                    .filter((d) => (watch("departmentIds") ?? []).includes(d.id))
+                    .map((dept) => (
+                      <span
+                        key={dept.id}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-100 text-[11px] font-semibold"
+                      >
+                        <span>{dept.name}</span>
+                        {!isDisabled && (
+                          <button
+                            type="button"
+                            aria-label={`Remove ${dept.name}`}
+                            onClick={() => {
+                              const current = watch("departmentIds") ?? []
+                              setValue(
+                                "departmentIds",
+                                current.filter((x) => x !== dept.id),
+                                { shouldDirty: true }
+                              )
+                            }}
+                            className="hover:text-blue-900 cursor-pointer"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        )}
+                      </span>
+                    ))}
+                </div>
+              )}
+
+              {isDeptDropdownOpen && !isDisabled && (
+                <div
+                  role="listbox"
+                  aria-multiselectable="true"
+                  className="absolute z-30 mt-1 w-full max-h-56 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-lg p-1.5 space-y-0.5"
+                >
+                  {departments.length === 0 ? (
+                    <div className="px-3 py-2 text-xs text-slate-400">No departments available</div>
+                  ) : (
+                    departments.map((d) => {
+                      const current = watch("departmentIds") ?? []
+                      const isSelected = current.includes(d.id)
+                      return (
+                        <button
+                          key={d.id}
+                          type="button"
+                          role="option"
+                          aria-selected={isSelected}
+                          onClick={() => {
+                            const next = isSelected
+                              ? current.filter((x) => x !== d.id)
+                              : [...current, d.id]
+                            setValue("departmentIds", next, { shouldDirty: true })
+                          }}
+                          className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs text-left transition-colors cursor-pointer ${
+                            isSelected
+                              ? "bg-blue-50 text-blue-700 font-semibold"
+                              : "text-slate-700 hover:bg-slate-50"
+                          }`}
+                        >
+                          <span className="truncate">{d.name}</span>
+                          {isSelected && <Check className="w-3.5 h-3.5 text-blue-600 shrink-0" />}
+                        </button>
+                      )
+                    })
+                  )}
+                </div>
+              )}
             </div>
             <div>
               <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Cycle Shot</label>
@@ -277,7 +447,7 @@ export default function SalesOrderFormPage() {
                         <input type="text" {...register(`items.${index}.description`)} disabled={isDisabled} placeholder="Description" className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all disabled:opacity-70" />
                       </td>
                       <td className="px-4 py-2">
-                        <input type="number" {...register(`items.${index}.quantity`)} disabled={isDisabled} min="1" className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all disabled:opacity-70" />
+                        <input type="number" {...register(`items.${index}.quantity`)} disabled={isDisabled} min="0.000000000000001" step="any" className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all disabled:opacity-70" />
                         {errors.items?.[index]?.quantity && <p className="text-[10px] text-red-500 mt-0.5">{errors.items[index]?.quantity?.message}</p>}
                       </td>
                       <td className="px-4 py-2">

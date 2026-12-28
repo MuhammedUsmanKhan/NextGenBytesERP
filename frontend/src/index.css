@@ -491,4 +491,50 @@ html.dark ::-webkit-scrollbar-thumb:hover {
   th, td {
     border-color: #cbd5e1 !important;
   }
+
+  @page customer-order {
+    size: A4 portrait;
+    margin: 13mm 13mm 18mm 13mm;
+
+    @bottom-left {
+      content: var(--co-printed-footer, "");
+      font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+      font-size: 8pt;
+      color: #64748b;
+    }
+
+    @bottom-right {
+      content: "Page " counter(page) " of " counter(pages);
+      font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+      font-size: 8pt;
+      color: #64748b;
+    }
+  }
+
+  .customer-order-print-root {
+    page: customer-order;
+  }
+
+  @page item-recipe {
+    size: A4 portrait;
+    margin: 13mm 13mm 18mm 13mm;
+
+    @bottom-left {
+      content: var(--ir-printed-footer, "");
+      font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+      font-size: 8pt;
+      color: #64748b;
+    }
+
+    @bottom-right {
+      content: "Page " counter(page) " of " counter(pages);
+      font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+      font-size: 8pt;
+      color: #64748b;
+    }
+  }
+
+  .item-recipe-print-root {
+    page: item-recipe;
+  }
 }

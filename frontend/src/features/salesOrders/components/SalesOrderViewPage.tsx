@@ -1,12 +1,40 @@
+import { useMemo, useState } from "react"
+import { useQuery } from "@tanstack/react-query"
 import { useNavigate, useParams } from "react-router-dom"
-import { ArrowLeft, Edit2, Loader2 } from "lucide-react"
+import { ArrowLeft, Edit2, Loader2, FileText, Printer } from "lucide-react"
 import { useGetSalesOrderById, useCloseSalesOrder } from "@/hooks"
+import { getCompanyProfile } from "@/api/system.api"
+import { useAuthStore } from "@/stores/auth.store"
+import { CustomerOrderPrintModal } from "./CustomerOrderPrintModal"
+import { CustomerOrderPrintTemplate } from "./CustomerOrderPrintTemplate"
 
-export default function SalesOrderViewPage() {
+interface SalesOrderViewPageProps {
+  embedded?: boolean
+  orderId?: string | null
+  onEdit?: (id: string) => void
+  onBackToList?: () => void
+}
+
+export default function SalesOrderViewPage({
+  embedded = false,
+  orderId = null,
+  onEdit,
+  onBackToList,
+}: SalesOrderViewPageProps) {
   const navigate = useNavigate()
-  const { id } = useParams<{ id: string }>()
-  const { data: order, isLoading } = useGetSalesOrderById(id ?? null)
+  const { id: routeId } = useParams<{ id: string }>()
+  const id = embedded ? (orderId ?? null) : (routeId ?? null)
+  const { data: order, isLoading } = useGetSalesOrderById(id)
   const closeMutation = useCloseSalesOrder()
+  const [isPrintOpen, setIsPrintOpen] = useState(false)
+  const currentUserEmail = useAuthStore((s) => s.currentUser?.email)
+  const { data: company } = useQuery({
+    queryKey: ["system", "company-profile"],
+    queryFn: getCompanyProfile,
+    staleTime: 1000 * 60 * 10,
+    enabled: !!order,
+  })
+  const printedAt = useMemo(() => new Date(), [order?.id])
 
   const formatCurrency = (value: number) =>
     new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value)
@@ -14,6 +42,31 @@ export default function SalesOrderViewPage() {
   const formatDate = (dateStr: string | null) => {
     if (!dateStr) return "—"
     return new Date(dateStr).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" })
+  }
+
+  if (!id) {
+    return (
+      <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-12 text-center space-y-3">
+        <div className="w-11 h-11 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-center mx-auto text-slate-400">
+          <FileText className="w-5 h-5" />
+        </div>
+        <div>
+          <p className="text-sm font-bold text-slate-800">No sales order selected</p>
+          <p className="text-xs text-slate-500 mt-1">
+            Select an order from the Order List tab to inspect its items, totals, and status history.
+          </p>
+        </div>
+        {onBackToList && (
+          <button
+            type="button"
+            onClick={onBackToList}
+            className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg text-xs font-bold hover:bg-blue-700 shadow-sm transition-all cursor-pointer"
+          >
+            Go to Order List
+          </button>
+        )}
+      </div>
+    )
   }
 
   if (isLoading) {
@@ -27,9 +80,11 @@ export default function SalesOrderViewPage() {
   if (!order) {
     return (
       <div className="space-y-6 select-none">
-        <div className="flex items-center gap-2 text-xs text-slate-500 font-medium">
-          <span>Home</span><span>/</span><span>Sales</span><span>/</span><span className="text-slate-800">View Sales Order</span>
-        </div>
+        {!embedded && (
+          <div className="flex items-center gap-2 text-xs text-slate-500 font-medium">
+            <span>Home</span><span>/</span><span>Sales</span><span>/</span><span className="text-slate-800">View Sales Order</span>
+          </div>
+        )}
         <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-12 text-center text-slate-400">
           Sales Order not found.
         </div>
@@ -38,30 +93,88 @@ export default function SalesOrderViewPage() {
   }
 
   const isOpen = order.status === "Open"
+  const printedBy = currentUserEmail || order.createdBy
+  const printedAtFormatted = printedAt.toLocaleString("en-US", {
+    year: "numeric",
+    month: "short",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true,
+  })
 
   return (
-    <div className="space-y-6 select-none">
-      <div className="flex items-center gap-2 text-xs text-slate-500 font-medium">
-        <span>Home</span><span>/</span><span>Sales</span><span>/</span><span className="text-slate-800">{order.salesOrderNumber}</span>
-      </div>
+    <>
+      {!isPrintOpen && (
+        <div
+          className="printable-document customer-order-print-root hidden print:block bg-white text-slate-900 w-full"
+          style={
+            {
+              "--co-printed-footer": `"Printed: ${printedAtFormatted.replace(/"/g, '\\"')}  |  Printed By: ${printedBy.replace(/"/g, '\\"')}"`,
+            } as React.CSSProperties
+          }
+        >
+          <CustomerOrderPrintTemplate
+            order={order}
+            company={company}
+            printedBy={printedBy}
+            printedAt={printedAt}
+          />
+        </div>
+      )}
+
+      <div className="space-y-6 select-none print:hidden">
+      {!embedded && (
+        <div className="flex items-center gap-2 text-xs text-slate-500 font-medium">
+          <span>Home</span><span>/</span><span>Sales</span><span>/</span><span className="text-slate-800">{order.salesOrderNumber}</span>
+        </div>
+      )}
 
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div className="flex items-center gap-4">
-          <button onClick={() => navigate("/sales")} className="p-2 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer">
+          <button
+            type="button"
+            onClick={() => (onBackToList ? onBackToList() : navigate("/sales"))}
+            className="p-2 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+            title="Back to Order List"
+            aria-label="Back to Order List"
+          >
             <ArrowLeft className="w-4 h-4 text-slate-600" />
           </button>
           <div className="flex items-center gap-3">
-            <h1 className="text-2xl font-bold text-slate-900 font-display">{order.salesOrderNumber}</h1>
+            <h2 className={`${embedded ? "text-lg" : "text-2xl"} font-bold text-slate-900 font-display`}>{order.salesOrderNumber}</h2>
             <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-extrabold border ${isOpen ? "bg-blue-50 text-blue-700 border-blue-100" : "bg-slate-100 text-slate-600 border-slate-200"}`}>{order.status}</span>
           </div>
         </div>
         <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => setIsPrintOpen(true)}
+            className="flex items-center gap-2 px-4 py-2 border border-slate-200 bg-white text-slate-700 rounded-lg text-xs font-bold hover:bg-slate-50 shadow-2xs transition-all cursor-pointer"
+          >
+            <Printer className="w-3.5 h-3.5" /> Print
+          </button>
           {isOpen && (
             <>
-              <button onClick={() => navigate(`/sales/sales-orders/${id}/edit`)} className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg text-xs font-bold hover:bg-blue-700 shadow-sm transition-all active:scale-95 cursor-pointer">
+              <button
+                type="button"
+                onClick={() => (onEdit ? onEdit(order.id) : navigate(`/sales/sales-orders/${id}/edit`))}
+                className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg text-xs font-bold hover:bg-blue-700 shadow-sm transition-all active:scale-95 cursor-pointer"
+              >
                 <Edit2 className="w-3.5 h-3.5" /> Edit
               </button>
-              <button onClick={() => { if (confirm(`Close sales order "${order.salesOrderNumber}"?`)) closeMutation.mutate(order.id, { onSuccess: () => navigate("/sales") }) }} disabled={closeMutation.isPending} className="flex items-center gap-2 px-4 py-2 bg-amber-500 text-white rounded-lg text-xs font-bold hover:bg-amber-600 shadow-sm transition-all active:scale-95 cursor-pointer disabled:opacity-50">
+              <button
+                type="button"
+                onClick={() => {
+                  if (confirm(`Close sales order "${order.salesOrderNumber}"?`)) {
+                    closeMutation.mutate(order.id, {
+                      onSuccess: () => (onBackToList ? onBackToList() : navigate("/sales")),
+                    })
+                  }
+                }}
+                disabled={closeMutation.isPending}
+                className="flex items-center gap-2 px-4 py-2 bg-amber-500 text-white rounded-lg text-xs font-bold hover:bg-amber-600 shadow-sm transition-all active:scale-95 cursor-pointer disabled:opacity-50"
+              >
                 {closeMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : (
                   <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>
                 )}
@@ -80,6 +193,10 @@ export default function SalesOrderViewPage() {
             <p className="text-xs font-semibold text-slate-900">{order.customerName}</p>
           </div>
           <div>
+            <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Address</label>
+            <p className="text-xs font-semibold text-slate-900">{order.address || order.customerAddress || "—"}</p>
+          </div>
+          <div>
             <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Order Date</label>
             <p className="text-xs font-semibold text-slate-900">{formatDate(order.orderDate)}</p>
           </div>
@@ -96,8 +213,21 @@ export default function SalesOrderViewPage() {
             <p className="text-xs font-semibold text-slate-900">{order.warehouseName ?? "—"}</p>
           </div>
           <div>
-            <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Department</label>
-            <p className="text-xs font-semibold text-slate-900">{order.departmentName ?? "—"}</p>
+            <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Departments</label>
+            {order.departmentNames && order.departmentNames.length > 0 ? (
+              <div className="flex flex-wrap gap-1.5">
+                {order.departmentNames.map((name) => (
+                  <span
+                    key={name}
+                    className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-100 text-xs font-semibold"
+                  >
+                    {name}
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs font-semibold text-slate-900">{order.departmentName ?? "—"}</p>
+            )}
           </div>
           <div>
             <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Cycle Shot</label>
@@ -179,6 +309,13 @@ export default function SalesOrderViewPage() {
           )}
         </div>
       </div>
-    </div>
+      </div>
+
+      <CustomerOrderPrintModal
+        isOpen={isPrintOpen}
+        onClose={() => setIsPrintOpen(false)}
+        order={order}
+      />
+    </>
   )
 }

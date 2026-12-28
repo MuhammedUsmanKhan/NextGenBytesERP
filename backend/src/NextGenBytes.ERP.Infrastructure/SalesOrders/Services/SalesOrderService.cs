@@ -31,7 +31,9 @@ public sealed class SalesOrderService : ISalesOrderService
             .AsNoTracking()
             .Include(x => x.Customer)
             .Include(x => x.Warehouse)
-            .Include(x => x.Department);
+            .Include(x => x.Department)
+            .Include(x => x.SalesOrderDepartments)
+                .ThenInclude(x => x.Department);
 
         if (!string.IsNullOrWhiteSpace(search))
             query = query.Where(x =>
@@ -67,8 +69,11 @@ public sealed class SalesOrderService : ISalesOrderService
             .Include(x => x.Customer)
             .Include(x => x.Warehouse)
             .Include(x => x.Department)
+            .Include(x => x.SalesOrderDepartments)
+                .ThenInclude(x => x.Department)
             .Include(x => x.Items)
                 .ThenInclude(x => x.Product)
+                    .ThenInclude(p => p.Unit)
             .FirstOrDefaultAsync(x => x.Id == id);
 
         if (entity is null)
@@ -113,45 +118,20 @@ public sealed class SalesOrderService : ISalesOrderService
                 }
             }
 
-            if (request.DepartmentId.HasValue)
+            var departmentIds = ResolveDepartmentIds(request.DepartmentId, request.DepartmentIds);
+            var deptError = await ValidateDepartmentsAsync(departmentIds);
+            if (deptError is not null)
             {
-                var department = await _context.Departments
-                    .AsNoTracking()
-                    .FirstOrDefaultAsync(x => x.Id == request.DepartmentId.Value && !x.IsDeleted);
-
-                if (department is null)
-                {
-                    await tx.RollbackAsync();
-                    return ApiResponse<SalesOrderResponse>.Fail($"Department with ID '{request.DepartmentId}' not found.");
-                }
+                await tx.RollbackAsync();
+                return ApiResponse<SalesOrderResponse>.Fail(deptError);
             }
 
-            var productIds = request.Items.Select(i => i.ProductId).Distinct().ToList();
-            var productMap = await _context.Products
-                .AsNoTracking()
-                .Where(x => productIds.Contains(x.Id) && !x.IsDeleted)
-                .Select(x => new { x.Id, x.Name })
-                .ToDictionaryAsync(x => x.Id);
-
-            foreach (var item in request.Items)
+            var (itemError, _) = await ValidateOrderItemsAsync(
+                request.Items.Select(i => (i.ProductId, i.Quantity, i.UnitPrice)));
+            if (itemError is not null)
             {
-                if (!productMap.TryGetValue(item.ProductId, out var product))
-                {
-                    await tx.RollbackAsync();
-                    return ApiResponse<SalesOrderResponse>.Fail($"Product with ID '{item.ProductId}' not found.");
-                }
-
-                if (item.Quantity <= 0)
-                {
-                    await tx.RollbackAsync();
-                    return ApiResponse<SalesOrderResponse>.Fail($"Quantity must be greater than 0 for product '{product.Name}'.");
-                }
-
-                if (item.UnitPrice < 0)
-                {
-                    await tx.RollbackAsync();
-                    return ApiResponse<SalesOrderResponse>.Fail($"Unit price cannot be negative for product '{product.Name}'.");
-                }
+                await tx.RollbackAsync();
+                return ApiResponse<SalesOrderResponse>.Fail(itemError);
             }
 
             var nextNumber = await _sequenceService.GetNextSequenceAsync("SalesOrder", "DEFAULT");
@@ -163,10 +143,11 @@ public sealed class SalesOrderService : ISalesOrderService
                 SalesOrderNumber = salesOrderNumber,
                 OrderDate = request.OrderDate,
                 CustomerId = request.CustomerId,
+                Address = string.IsNullOrWhiteSpace(request.Address) ? null : request.Address.Trim(),
                 CustomerPurchaseOrderNumber = request.CustomerPurchaseOrderNumber,
                 ExpectedDeliveryDate = request.ExpectedDeliveryDate,
                 WarehouseId = request.WarehouseId,
-                DepartmentId = request.DepartmentId,
+                DepartmentId = departmentIds.Count > 0 ? departmentIds[0] : null,
                 CycleShot = request.CycleShot,
                 Status = "Open",
                 Remarks = request.Remarks,
@@ -204,6 +185,15 @@ public sealed class SalesOrderService : ISalesOrderService
             salesOrder.SubTotal = subTotal;
             salesOrder.GrandTotal = subTotal - salesOrder.DiscountAmount + salesOrder.TaxAmount;
 
+            foreach (var departmentId in departmentIds)
+            {
+                salesOrder.SalesOrderDepartments.Add(new SalesOrderDepartment
+                {
+                    SalesOrderId = salesOrder.Id,
+                    DepartmentId = departmentId
+                });
+            }
+
             _context.SalesOrders.Add(salesOrder);
             await _context.SaveChangesAsync();
             await tx.CommitAsync();
@@ -213,8 +203,11 @@ public sealed class SalesOrderService : ISalesOrderService
                 .Include(x => x.Customer)
                 .Include(x => x.Warehouse)
                 .Include(x => x.Department)
+                .Include(x => x.SalesOrderDepartments)
+                    .ThenInclude(x => x.Department)
                 .Include(x => x.Items)
                     .ThenInclude(x => x.Product)
+                        .ThenInclude(p => p.Unit)
                 .FirstAsync(x => x.Id == salesOrder.Id);
 
             return ApiResponse<SalesOrderResponse>.Ok(
@@ -238,6 +231,7 @@ public sealed class SalesOrderService : ISalesOrderService
 
         var entity = await _context.SalesOrders
             .Include(x => x.Items)
+            .Include(x => x.SalesOrderDepartments)
             .FirstOrDefaultAsync(x => x.Id == id);
 
         if (entity is null)
@@ -263,53 +257,46 @@ public sealed class SalesOrderService : ISalesOrderService
                 return ApiResponse<SalesOrderResponse>.Fail($"Warehouse with ID '{request.WarehouseId}' not found.");
         }
 
-        if (request.DepartmentId.HasValue)
-        {
-            var department = await _context.Departments
-                .AsNoTracking()
-                .FirstOrDefaultAsync(x => x.Id == request.DepartmentId.Value && !x.IsDeleted);
+        var departmentIds = ResolveDepartmentIds(request.DepartmentId, request.DepartmentIds);
+        var deptError = await ValidateDepartmentsAsync(departmentIds);
+        if (deptError is not null)
+            return ApiResponse<SalesOrderResponse>.Fail(deptError);
 
-            if (department is null)
-                return ApiResponse<SalesOrderResponse>.Fail($"Department with ID '{request.DepartmentId}' not found.");
-        }
-
-        var productIds = request.Items.Select(i => i.ProductId).Distinct().ToList();
-        var productMap = await _context.Products
-            .AsNoTracking()
-            .Where(x => productIds.Contains(x.Id) && !x.IsDeleted)
-            .Select(x => new { x.Id, x.Name })
-            .ToDictionaryAsync(x => x.Id);
-
-        decimal expectedSubTotal = 0;
-        foreach (var item in request.Items)
-        {
-            if (!productMap.TryGetValue(item.ProductId, out var product))
-                return ApiResponse<SalesOrderResponse>.Fail($"Product with ID '{item.ProductId}' not found.");
-
-            if (item.Quantity <= 0)
-                return ApiResponse<SalesOrderResponse>.Fail($"Quantity must be greater than 0 for product '{product.Name}'.");
-
-            if (item.UnitPrice < 0)
-                return ApiResponse<SalesOrderResponse>.Fail($"Unit price cannot be negative for product '{product.Name}'.");
-
-            expectedSubTotal += item.Quantity * item.UnitPrice;
-        }
+        var (itemError, expectedSubTotal) = await ValidateOrderItemsAsync(
+            request.Items.Select(i => (i.ProductId, i.Quantity, i.UnitPrice)));
+        if (itemError is not null)
+            return ApiResponse<SalesOrderResponse>.Fail(itemError);
 
         if (request.DiscountAmount > expectedSubTotal)
             return ApiResponse<SalesOrderResponse>.Fail("Discount amount cannot exceed order subtotal.");
 
         entity.OrderDate = request.OrderDate;
         entity.CustomerId = request.CustomerId;
+        entity.Address = string.IsNullOrWhiteSpace(request.Address) ? null : request.Address.Trim();
         entity.CustomerPurchaseOrderNumber = request.CustomerPurchaseOrderNumber;
         entity.ExpectedDeliveryDate = request.ExpectedDeliveryDate;
         entity.WarehouseId = request.WarehouseId;
-        entity.DepartmentId = request.DepartmentId;
+        entity.DepartmentId = departmentIds.Count > 0 ? departmentIds[0] : null;
         entity.CycleShot = request.CycleShot;
         entity.Remarks = request.Remarks;
         entity.DiscountAmount = request.DiscountAmount;
         entity.TaxAmount = request.TaxAmount;
         entity.UpdatedAt = DateTime.UtcNow;
         entity.UpdatedBy = updatedBy;
+
+        foreach (var existingDept in entity.SalesOrderDepartments.ToList())
+        {
+            _context.Entry(existingDept).State = EntityState.Deleted;
+        }
+
+        foreach (var departmentId in departmentIds)
+        {
+            _context.SalesOrderDepartments.Add(new SalesOrderDepartment
+            {
+                SalesOrderId = entity.Id,
+                DepartmentId = departmentId
+            });
+        }
 
         foreach (var item in entity.Items.ToList())
         {
@@ -346,8 +333,11 @@ public sealed class SalesOrderService : ISalesOrderService
             .Include(x => x.Customer)
             .Include(x => x.Warehouse)
             .Include(x => x.Department)
+            .Include(x => x.SalesOrderDepartments)
+                .ThenInclude(x => x.Department)
             .Include(x => x.Items)
                 .ThenInclude(x => x.Product)
+                    .ThenInclude(p => p.Unit)
             .FirstAsync(x => x.Id == entity.Id);
 
         return ApiResponse<SalesOrderResponse>.Ok(saved.ToResponse(), "Sales Order updated successfully.");
@@ -357,6 +347,7 @@ public sealed class SalesOrderService : ISalesOrderService
     {
         var entity = await _context.SalesOrders
             .Include(x => x.Items)
+            .Include(x => x.SalesOrderDepartments)
             .FirstOrDefaultAsync(x => x.Id == id);
 
         if (entity is null)
@@ -376,8 +367,11 @@ public sealed class SalesOrderService : ISalesOrderService
             .Include(x => x.Customer)
             .Include(x => x.Warehouse)
             .Include(x => x.Department)
+            .Include(x => x.SalesOrderDepartments)
+                .ThenInclude(x => x.Department)
             .Include(x => x.Items)
                 .ThenInclude(x => x.Product)
+                    .ThenInclude(p => p.Unit)
             .FirstAsync(x => x.Id == entity.Id);
 
         return ApiResponse<SalesOrderResponse>.Ok(saved.ToResponse(), "Sales Order closed successfully.");
@@ -401,5 +395,82 @@ public sealed class SalesOrderService : ISalesOrderService
         await _context.SaveChangesAsync();
 
         return ApiResponse<bool>.Ok(true, "Sales Order deleted successfully.");
+    }
+
+    private static List<Guid> ResolveDepartmentIds(Guid? singleDepartmentId, List<Guid>? departmentIds)
+    {
+        if (departmentIds is { Count: > 0 })
+            return departmentIds.Where(id => id != Guid.Empty).Distinct().ToList();
+
+        return singleDepartmentId.HasValue && singleDepartmentId.Value != Guid.Empty
+            ? [singleDepartmentId.Value]
+            : [];
+    }
+
+    private async Task<string?> ValidateDepartmentsAsync(List<Guid> departmentIds)
+    {
+        if (departmentIds.Count == 0)
+            return null;
+
+        var foundIds = await _context.Departments
+            .AsNoTracking()
+            .Where(x => departmentIds.Contains(x.Id) && !x.IsDeleted)
+            .Select(x => x.Id)
+            .ToListAsync();
+
+        var missingId = departmentIds.FirstOrDefault(id => !foundIds.Contains(id));
+        return missingId != Guid.Empty
+            ? $"Department with ID '{missingId}' not found."
+            : null;
+    }
+
+    private async Task<(string? Error, decimal SubTotal)> ValidateOrderItemsAsync(
+        IEnumerable<(Guid ProductId, decimal Quantity, decimal UnitPrice)> items)
+    {
+        var itemList = items.ToList();
+        var productIds = itemList.Select(i => i.ProductId).Distinct().ToList();
+        var productMap = await _context.Products
+            .AsNoTracking()
+            .Include(x => x.ProductType)
+            .Where(x => productIds.Contains(x.Id) && !x.IsDeleted)
+            .Select(x => new
+            {
+                x.Id,
+                x.Name,
+                x.Status,
+                TypeCode = x.ProductType != null ? x.ProductType.Code : null,
+                TypeName = x.ProductType != null ? x.ProductType.Name : null,
+            })
+            .ToDictionaryAsync(x => x.Id);
+
+        decimal subTotal = 0;
+        foreach (var item in itemList)
+        {
+            if (!productMap.TryGetValue(item.ProductId, out var product))
+                return ($"Product with ID '{item.ProductId}' not found.", 0);
+
+            if (product.Status != "Active")
+                return ($"Product '{product.Name}' is inactive and cannot be added to a sales order.", 0);
+
+            var code = product.TypeCode?.Trim().ToUpperInvariant();
+            var name = product.TypeName?.Trim().ToUpperInvariant() ?? string.Empty;
+            var isSellable = code is "FIN" or "SEMI"
+                || name.Contains("FINISHED GOODS")
+                || name.Contains("SEMI FINISHED")
+                || name.Contains("SEMI-FINISHED");
+
+            if (!isSellable)
+                return ($"Product '{product.Name}' is not a Finished Goods or Semi Finished product.", 0);
+
+            if (item.Quantity <= 0)
+                return ($"Quantity must be greater than 0 for product '{product.Name}'.", 0);
+
+            if (item.UnitPrice < 0)
+                return ($"Unit price cannot be negative for product '{product.Name}'.", 0);
+
+            subTotal += item.Quantity * item.UnitPrice;
+        }
+
+        return (null, subTotal);
     }
 }

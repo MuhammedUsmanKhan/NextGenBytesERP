@@ -3,7 +3,9 @@ export type SalesOrderStatus = "Open" | "Closed"
 export interface SalesOrderItemDto {
   id: string
   productId: string
+  productCode: string
   productName: string
+  unitShortName: string
   description: string | null
   quantity: number
   unitPrice: number
@@ -16,12 +18,16 @@ export interface SalesOrderDto {
   orderDate: string
   customerId: string
   customerName: string
+  customerAddress: string | null
+  address?: string | null
   customerPurchaseOrderNumber: string | null
   expectedDeliveryDate: string | null
   warehouseId: string | null
   warehouseName: string | null
   departmentId: string | null
   departmentName: string | null
+  departmentIds: string[]
+  departmentNames: string[]
   cycleShot: string | null
   status: SalesOrderStatus
   remarks: string | null
@@ -48,6 +54,8 @@ export interface SalesOrderListDto {
   warehouseName: string | null
   departmentId: string | null
   departmentName: string | null
+  departmentIds?: string[]
+  departmentNames?: string[]
   cycleShot: string | null
   status: SalesOrderStatus
   remarks: string | null
@@ -71,10 +79,12 @@ export interface CreateSalesOrderItemRequest {
 export interface CreateSalesOrderRequest {
   orderDate: string
   customerId: string
+  address?: string | null
   customerPurchaseOrderNumber?: string | null
   expectedDeliveryDate?: string | null
   warehouseId?: string | null
   departmentId?: string | null
+  departmentIds?: string[]
   cycleShot?: string | null
   remarks?: string | null
   discountAmount?: number

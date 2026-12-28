@@ -1,8 +1,9 @@
 import { useState, useEffect } from "react"
 import { useNavigate } from "react-router-dom"
-import { Search, Plus, Eye, Edit2, Trash2, Loader2 } from "lucide-react"
-import { useGetSalesOrders, useDeleteSalesOrder, useCloseSalesOrder } from "@/hooks"
+import { Search, Plus, Eye, Edit2, Trash2, Loader2, Printer } from "lucide-react"
+import { useGetSalesOrders, useGetSalesOrderById, useDeleteSalesOrder, useCloseSalesOrder } from "@/hooks"
 import type { SalesOrderListDto } from "@/types/sales-order.types"
+import { CustomerOrderPrintModal } from "./CustomerOrderPrintModal"
 
 const PAGE_SIZE = 20
 
@@ -12,12 +13,27 @@ const STATUS_OPTIONS = [
   { value: "Closed", label: "Closed" },
 ]
 
-export default function SalesOrderListPage() {
+interface SalesOrderListPageProps {
+  embedded?: boolean
+  selectedOrderId?: string | null
+  onSelectOrder?: (id: string) => void
+  onEditOrder?: (id: string) => void
+  onCreateNew?: () => void
+}
+
+export default function SalesOrderListPage({
+  embedded = false,
+  selectedOrderId = null,
+  onSelectOrder,
+  onEditOrder,
+  onCreateNew,
+}: SalesOrderListPageProps) {
   const navigate = useNavigate()
   const [searchQuery, setSearchQuery] = useState("")
   const [debouncedSearch, setDebouncedSearch] = useState("")
   const [statusFilter, setStatusFilter] = useState("")
   const [page, setPage] = useState(1)
+  const [printOrderId, setPrintOrderId] = useState<string | null>(null)
 
   useEffect(() => {
     const t = setTimeout(() => setDebouncedSearch(searchQuery), 300)
@@ -33,6 +49,7 @@ export default function SalesOrderListPage() {
 
   const deleteMutation = useDeleteSalesOrder()
   const closeMutation = useCloseSalesOrder()
+  const { data: printOrder } = useGetSalesOrderById(printOrderId)
 
   const items = pagedData?.items ?? []
   const totalCount = pagedData?.totalCount ?? 0
@@ -48,20 +65,29 @@ export default function SalesOrderListPage() {
   }
 
   return (
-    <div className="space-y-6 select-none">
-      <div className="flex items-center gap-2 text-xs text-slate-500 font-medium">
-        <span>Home</span><span>/</span><span className="text-slate-800">Sales Orders</span>
-      </div>
+    <>
+      <div className="space-y-6 select-none print:hidden">
+      {!embedded && (
+        <>
+          <div className="flex items-center gap-2 text-xs text-slate-500 font-medium">
+            <span>Home</span><span>/</span><span className="text-slate-800">Sales Orders</span>
+          </div>
 
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 font-display">Sales Orders</h1>
-          <p className="text-sm text-slate-500 mt-1">Manage your sales orders.</p>
-        </div>
-        <button onClick={() => navigate("/sales/sales-orders/new")} className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg text-xs font-bold hover:bg-blue-700 shadow-sm transition-all active:scale-95 cursor-pointer">
-          <Plus className="w-4 h-4" /> Create Sales Order
-        </button>
-      </div>
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div>
+              <h1 className="text-2xl font-bold text-slate-900 font-display">Sales Orders</h1>
+              <p className="text-sm text-slate-500 mt-1">Manage your sales orders.</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => (onCreateNew ? onCreateNew() : navigate("/sales/sales-orders/new"))}
+              className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg text-xs font-bold hover:bg-blue-700 shadow-sm transition-all active:scale-95 cursor-pointer"
+            >
+              <Plus className="w-4 h-4" /> Create Sales Order
+            </button>
+          </div>
+        </>
+      )}
 
       <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
         <div className="p-5 border-b border-slate-50 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -102,22 +128,67 @@ export default function SalesOrderListPage() {
                   </tr>
                 ) : (
                   items.map((item: SalesOrderListDto) => (
-                    <tr key={item.id} className="hover:bg-slate-50/50 transition-colors">
+                    <tr
+                      key={item.id}
+                      className={`hover:bg-slate-50/50 transition-colors ${
+                        selectedOrderId === item.id ? "bg-blue-50/40" : ""
+                      }`}
+                    >
                       <td className="px-6 py-4.5 font-mono text-xs text-blue-600 font-bold">{item.salesOrderNumber}</td>
                       <td className="px-6 py-4.5 font-bold text-slate-900">{item.customerName}</td>
                       <td className="px-6 py-4.5 text-slate-500">{formatDate(item.orderDate)}</td>
                       <td className="px-6 py-4.5 text-slate-500">{item.warehouseName ?? "—"}</td>
-                      <td className="px-6 py-4.5 text-slate-500">{item.departmentName ?? "—"}</td>
+                      <td className="px-6 py-4.5 text-slate-500">
+                        {item.departmentNames && item.departmentNames.length > 0 ? (
+                          <div className="flex flex-wrap gap-1">
+                            {item.departmentNames.map((name) => (
+                              <span
+                                key={name}
+                                className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[11px] font-semibold"
+                              >
+                                {name}
+                              </span>
+                            ))}
+                          </div>
+                        ) : (
+                          item.departmentName ?? "—"
+                        )}
+                      </td>
                       <td className="px-6 py-4.5 text-right font-mono text-slate-700">{formatCurrency(item.grandTotal)}</td>
                       <td className="px-6 py-4.5">
                         <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-extrabold border ${item.status === "Open" ? "bg-blue-50 text-blue-700 border-blue-100" : "bg-slate-100 text-slate-600 border-slate-200"}`}>{item.status}</span>
                       </td>
                       <td className="px-6 py-4.5">
                         <div className="flex items-center justify-end gap-2.5">
-                          <button onClick={() => navigate(`/sales/sales-orders/${item.id}`)} className="p-1.5 hover:bg-slate-50 text-slate-400 hover:text-slate-600 rounded-lg transition-colors cursor-pointer" title="View"><Eye className="w-3.5 h-3.5" /></button>
+                          <button
+                            type="button"
+                            onClick={() => (onSelectOrder ? onSelectOrder(item.id) : navigate(`/sales/sales-orders/${item.id}`))}
+                            className="p-1.5 hover:bg-slate-50 text-slate-400 hover:text-slate-600 rounded-lg transition-colors cursor-pointer"
+                            title="View"
+                            aria-label={`View ${item.salesOrderNumber}`}
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setPrintOrderId(item.id)}
+                            className="p-1.5 hover:bg-slate-100 text-slate-500 hover:text-[#0e2a47] rounded-lg transition-colors cursor-pointer"
+                            title="Print Customer Order"
+                            aria-label={`Print ${item.salesOrderNumber}`}
+                          >
+                            <Printer className="w-3.5 h-3.5" />
+                          </button>
                           {item.status === "Open" && (
                             <>
-                              <button onClick={() => navigate(`/sales/sales-orders/${item.id}/edit`)} className="p-1.5 hover:bg-blue-50 text-blue-600 rounded-lg transition-colors cursor-pointer" title="Edit"><Edit2 className="w-3.5 h-3.5" /></button>
+                              <button
+                                type="button"
+                                onClick={() => (onEditOrder ? onEditOrder(item.id) : navigate(`/sales/sales-orders/${item.id}/edit`))}
+                                className="p-1.5 hover:bg-blue-50 text-blue-600 rounded-lg transition-colors cursor-pointer"
+                                title="Edit"
+                                aria-label={`Edit ${item.salesOrderNumber}`}
+                              >
+                                <Edit2 className="w-3.5 h-3.5" />
+                              </button>
                               <button onClick={() => { if (confirm(`Close sales order "${item.salesOrderNumber}"?`)) closeMutation.mutate(item.id) }} className="p-1.5 hover:bg-amber-50 text-amber-600 rounded-lg transition-colors cursor-pointer" title="Close Order">
                                 <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>
                               </button>
@@ -145,6 +216,15 @@ export default function SalesOrderListPage() {
           </div>
         </div>
       </div>
-    </div>
+      </div>
+
+      {printOrder && (
+        <CustomerOrderPrintModal
+          isOpen={!!printOrderId}
+          onClose={() => setPrintOrderId(null)}
+          order={printOrder}
+        />
+      )}
+    </>
   )
 }
