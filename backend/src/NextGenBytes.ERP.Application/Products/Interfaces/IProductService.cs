@@ -6,7 +6,7 @@ namespace NextGenBytes.ERP.Application.Products.Interfaces;
 public interface IProductService
 {
     Task<ApiResponse<PagedResponse<ProductResponse>>> GetAllAsync(
-        int page, int pageSize, string? search, string? status, Guid? productTypeId);
+        int page, int pageSize, string? search, string? status, Guid? productTypeId, bool? sellableOnly = null);
     Task<ApiResponse<ProductResponse>> GetByIdAsync(Guid id);
     Task<ApiResponse<ProductResponse>> CreateAsync(CreateProductRequest request, string createdBy);
     Task<ApiResponse<ProductResponse>> UpdateAsync(Guid id, UpdateProductRequest request, string updatedBy);

@@ -21,7 +21,7 @@ public sealed class ProductService : IProductService
     }
 
     public async Task<ApiResponse<PagedResponse<ProductResponse>>> GetAllAsync(
-        int page, int pageSize, string? search, string? status, Guid? productTypeId)
+        int page, int pageSize, string? search, string? status, Guid? productTypeId, bool? sellableOnly = null)
     {
         IQueryable<Product> query = _context.Products
             .AsNoTracking()
@@ -40,6 +40,17 @@ public sealed class ProductService : IProductService
 
         if (productTypeId.HasValue)
             query = query.Where(x => x.ProductTypeId == productTypeId.Value);
+
+        if (sellableOnly == true)
+        {
+            query = query.Where(x =>
+                x.ProductType != null &&
+                (x.ProductType.Code == "FIN" ||
+                 x.ProductType.Code == "SEMI" ||
+                 x.ProductType.Name.Contains("FINISHED GOODS") ||
+                 x.ProductType.Name.Contains("SEMI FINISHED") ||
+                 x.ProductType.Name.Contains("SEMI-FINISHED")));
+        }
 
         var totalCount = await query.CountAsync();
 

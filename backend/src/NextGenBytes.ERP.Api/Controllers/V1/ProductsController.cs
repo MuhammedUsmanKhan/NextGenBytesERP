@@ -32,9 +32,10 @@ public sealed class ProductsController : ControllerBase
         [FromQuery] int pageSize = 20,
         [FromQuery] string? search = null,
         [FromQuery] string? status = null,
-        [FromQuery] Guid? productTypeId = null)
+        [FromQuery] Guid? productTypeId = null,
+        [FromQuery] bool? sellableOnly = null)
     {
-        var result = await _productService.GetAllAsync(page, pageSize, search, status, productTypeId);
+        var result = await _productService.GetAllAsync(page, pageSize, search, status, productTypeId, sellableOnly);
         return Ok(result);
     }
 

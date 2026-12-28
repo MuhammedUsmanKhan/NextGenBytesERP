@@ -58,6 +58,7 @@ export interface ProductFilters {
   categoryId?: string
   brandId?: string
   status?: string
+  sellableOnly?: boolean
 }
 
 export interface NextProductCodeDto {
