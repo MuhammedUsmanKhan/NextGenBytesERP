@@ -118,6 +118,7 @@ export default function EmployeeModal({
       setDailyShiftHours(10)
       setAbsencePolicy(AbsencePolicy.StandardFullDeduction)
       setPayType(PayType.DailyWage)
+      setAttendanceAllowance(0)
     }
   }
 
@@ -178,7 +179,7 @@ export default function EmployeeModal({
         payType,
         disbursementType,
         basicRate,
-        attendanceAllowance,
+        attendanceAllowance: payType === PayType.DailyWage ? 0 : attendanceAllowance,
         otherAllowances,
         monthlyDivisorDays: 30,
         dailyShiftHours,
@@ -432,10 +433,11 @@ export default function EmployeeModal({
                     type="number"
                     min="0"
                     step="1"
-                    placeholder="e.g. 1000"
-                    value={attendanceAllowance || ""}
+                    disabled={payType === PayType.DailyWage}
+                    placeholder={payType === PayType.DailyWage ? "Not applicable for Daily Wage" : "e.g. 1000"}
+                    value={payType === PayType.DailyWage ? "" : attendanceAllowance || ""}
                     onChange={(e) => setAttendanceAllowance(Number(e.target.value))}
-                    className="w-full text-sm rounded-lg border border-slate-200 px-3 py-2 text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-emerald-500 font-mono"
+                    className="w-full text-sm rounded-lg border border-slate-200 px-3 py-2 text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-emerald-500 font-mono disabled:bg-slate-50 disabled:text-slate-400 disabled:cursor-not-allowed"
                   />
                 </div>
               </div>

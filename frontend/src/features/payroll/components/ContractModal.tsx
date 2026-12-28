@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react"
+import { useEffect, useState, useMemo } from "react"
 import { X, History, Clock } from "lucide-react"
 import {
   PayType,
@@ -41,6 +41,42 @@ export default function ContractModal({ isOpen, onClose, employee, onSubmit, isL
 
   const { data: contractHistory } = useEmployeeContracts(employee?.id ?? null)
   const { data: shifts = [] } = useShifts()
+
+  useEffect(() => {
+    if (!isOpen || !employee) return
+
+    const active =
+      employee.activeContract ?? contractHistory?.find((c) => c.isActive) ?? null
+
+    if (active) {
+      setPayType(active.payType)
+      setDisbursementType(active.disbursementType)
+      setBasicRate(active.basicRate)
+      setAttendanceAllowance(
+        active.payType === PayType.DailyWage ? 0 : active.attendanceAllowance
+      )
+      setAbsencePolicy(active.absencePolicy)
+      setRoundingMode(active.roundingMode)
+      setBankName(active.bankName ?? "")
+      setBankAccountNumber(active.bankAccountNumber ?? "")
+    } else {
+      const isDaily = employee.category === "Daily Wages"
+      setPayType(isDaily ? PayType.DailyWage : PayType.Monthly)
+      setDisbursementType(DisbursementType.Cash)
+      setBasicRate(0)
+      setAttendanceAllowance(0)
+      setAbsencePolicy(
+        isDaily
+          ? AbsencePolicy.StandardFullDeduction
+          : employee.category === "Office Staff"
+            ? AbsencePolicy.FirstDayFree_DeductRemaining
+            : AbsencePolicy.ThresholdGrace_DeductAllIfExceeded
+      )
+      setRoundingMode(RoundingMode.Ceiling10)
+      setBankName("")
+      setBankAccountNumber("")
+    }
+  }, [isOpen, employee, contractHistory])
 
   // 1. Resolve effective shift definition for this employee
   const effectiveShift = useMemo(() => {
@@ -87,7 +123,7 @@ export default function ContractModal({ isOpen, onClose, employee, onSubmit, isL
       payType,
       disbursementType,
       basicRate,
-      attendanceAllowance,
+      attendanceAllowance: payType === PayType.DailyWage ? 0 : attendanceAllowance,
       monthlyDivisorDays: 30,
       dailyShiftHours: derivedDailyShiftHours,
       nightShiftMinutes: derivedNightShiftMinutes,
@@ -130,7 +166,13 @@ export default function ContractModal({ isOpen, onClose, employee, onSubmit, isL
               <label className="block text-xs font-medium text-slate-700 mb-1">Pay Type</label>
               <select
                 value={payType}
-                onChange={(e) => setPayType(Number(e.target.value) as PayType)}
+                onChange={(e) => {
+                  const nextPayType = Number(e.target.value) as PayType
+                  setPayType(nextPayType)
+                  if (nextPayType === PayType.DailyWage) {
+                    setAttendanceAllowance(0)
+                  }
+                }}
                 className="w-full text-sm rounded-lg border border-slate-200 px-3 py-2 text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-blue-500"
               >
                 <option value={PayType.Monthly}>Monthly Salary</option>
@@ -172,9 +214,11 @@ export default function ContractModal({ isOpen, onClose, employee, onSubmit, isL
                 type="number"
                 min="0"
                 step="1"
-                value={attendanceAllowance || ""}
+                disabled={payType === PayType.DailyWage}
+                placeholder={payType === PayType.DailyWage ? "Not applicable for Daily Wage" : "e.g. 1000"}
+                value={payType === PayType.DailyWage ? "" : attendanceAllowance || ""}
                 onChange={(e) => setAttendanceAllowance(Number(e.target.value))}
-                className="w-full text-sm rounded-lg border border-slate-200 px-3 py-2 text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-blue-500 font-mono"
+                className="w-full text-sm rounded-lg border border-slate-200 px-3 py-2 text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-blue-500 font-mono disabled:bg-slate-50 disabled:text-slate-400 disabled:cursor-not-allowed"
               />
             </div>
 

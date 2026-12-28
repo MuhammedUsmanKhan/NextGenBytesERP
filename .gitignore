@@ -4,6 +4,8 @@ backend/scripts/
 .env
 .env.*
 *.env
+appsettings.Production.json
+appsettings.Local.json
 
 # Documentation
 docs/

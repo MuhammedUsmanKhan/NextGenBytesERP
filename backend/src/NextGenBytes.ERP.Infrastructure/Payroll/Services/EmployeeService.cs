@@ -4,6 +4,7 @@ using NextGenBytes.ERP.Application.Common.Interfaces;
 using NextGenBytes.ERP.Application.Payroll.DTOs;
 using NextGenBytes.ERP.Application.Payroll.Interfaces;
 using NextGenBytes.ERP.Domain.Payroll;
+using NextGenBytes.ERP.Domain.Payroll.Enums;
 using NextGenBytes.ERP.Infrastructure.Persistence;
 
 namespace NextGenBytes.ERP.Infrastructure.Payroll.Services;
@@ -200,7 +201,7 @@ public sealed class EmployeeService : IEmployeeService
                 PayType = request.PayType,
                 DisbursementType = request.DisbursementType,
                 BasicRate = request.BasicRate,
-                AttendanceAllowance = request.AttendanceAllowance,
+                AttendanceAllowance = request.PayType == PayType.DailyWage ? 0m : request.AttendanceAllowance,
                 OtherAllowances = request.OtherAllowances,
                 MonthlyDivisorDays = request.MonthlyDivisorDays > 0 ? request.MonthlyDivisorDays : 30,
                 DailyShiftHours = derivedDailyShiftHours,
@@ -366,7 +367,7 @@ public sealed class EmployeeService : IEmployeeService
             PayType = request.PayType,
             DisbursementType = request.DisbursementType,
             BasicRate = request.BasicRate,
-            AttendanceAllowance = request.AttendanceAllowance,
+            AttendanceAllowance = request.PayType == PayType.DailyWage ? 0m : request.AttendanceAllowance,
             OtherAllowances = request.OtherAllowances,
             MonthlyDivisorDays = request.MonthlyDivisorDays > 0 ? request.MonthlyDivisorDays : 30,
             DailyShiftHours = derivedDailyShiftHours,

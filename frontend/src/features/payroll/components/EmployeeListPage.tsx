@@ -394,6 +394,7 @@ export default function EmployeeListPage() {
       />
 
       <ContractModal
+        key={contractEmployee?.id ?? "none"}
         isOpen={isContractModalOpen}
         onClose={() => setIsContractModalOpen(false)}
         employee={contractEmployee}
