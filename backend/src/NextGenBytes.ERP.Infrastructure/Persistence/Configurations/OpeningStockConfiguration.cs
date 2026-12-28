@@ -15,7 +15,7 @@ public sealed class OpeningStockConfiguration : IEntityTypeConfiguration<Opening
         builder.HasKey(x => x.Id);
 
         builder.Property(x => x.Quantity)
-            .HasColumnType("decimal(18,4)")
+            .HasColumnType("decimal(33,15)")
             .IsRequired();
 
         builder.Property(x => x.AverageCost)

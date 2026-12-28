@@ -22,7 +22,7 @@ public sealed class InventoryTransactionConfiguration : IEntityTypeConfiguration
             .HasMaxLength(100);
 
         builder.Property(x => x.Quantity)
-            .HasColumnType("decimal(18,4)")
+            .HasColumnType("decimal(33,15)")
             .IsRequired();
 
         builder.Property(x => x.UnitCost)

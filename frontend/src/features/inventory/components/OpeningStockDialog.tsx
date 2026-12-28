@@ -3,10 +3,15 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
 import { Loader2 } from "lucide-react"
 
+import { hasAtMostDecimalPlaces } from "@/lib/number-format"
+
 const schema = z.object({
   productId: z.string().min(1, "Product is required"),
   warehouseId: z.string().min(1, "Warehouse is required"),
-  quantity: z.coerce.number().min(0.001, "Quantity must be greater than 0"),
+  quantity: z.coerce
+    .number()
+    .gt(0, "Quantity must be greater than 0")
+    .refine((v) => hasAtMostDecimalPlaces(v, 15), "Max 15 decimal places"),
   averageCost: z.coerce.number().min(0, "Unit cost must be 0 or greater"),
   transactionDate: z.string().min(1, "Date is required"),
   remarks: z.string().max(500).nullable().optional().default(""),
@@ -91,7 +96,8 @@ export function OpeningStockDialog({ open, onClose, products, warehouses, onSubm
               <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Quantity</label>
               <input
                 type="number"
-                step="0.001"
+                step="any"
+                min="0.000000000000001"
                 {...form.register("quantity")}
                 placeholder="0"
                 className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"

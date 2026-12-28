@@ -16,7 +16,7 @@ public sealed class SalesOrderItemConfiguration : IEntityTypeConfiguration<Sales
             .HasMaxLength(500);
 
         builder.Property(x => x.Quantity)
-            .HasColumnType("decimal(18,4)")
+            .HasColumnType("decimal(33,15)")
             .IsRequired();
 
         builder.Property(x => x.UnitPrice)

@@ -15,12 +15,12 @@ public sealed class InventoryConfiguration : IEntityTypeConfiguration<Inv>
         builder.HasKey(x => x.Id);
 
         builder.Property(x => x.QuantityOnHand)
-            .HasColumnType("decimal(18,4)")
+            .HasColumnType("decimal(33,15)")
             .IsRequired()
             .HasDefaultValue(0);
 
         builder.Property(x => x.ReservedQuantity)
-            .HasColumnType("decimal(18,4)")
+            .HasColumnType("decimal(33,15)")
             .IsRequired()
             .HasDefaultValue(0);
 
@@ -30,13 +30,13 @@ public sealed class InventoryConfiguration : IEntityTypeConfiguration<Inv>
             .HasDefaultValue(0);
 
         builder.Property(x => x.MinStock)
-            .HasColumnType("decimal(18,4)");
+            .HasColumnType("decimal(33,15)");
 
         builder.Property(x => x.MaxStock)
-            .HasColumnType("decimal(18,4)");
+            .HasColumnType("decimal(33,15)");
 
         builder.Property(x => x.ReorderLevel)
-            .HasColumnType("decimal(18,4)");
+            .HasColumnType("decimal(33,15)");
 
         builder.Property(x => x.UpdatedAt)
             .HasDefaultValueSql("GETUTCDATE()");
@@ -57,7 +57,7 @@ public sealed class InventoryConfiguration : IEntityTypeConfiguration<Inv>
         builder.HasIndex(x => new { x.ProductId, x.WarehouseId }).IsUnique();
 
         builder.Property(x => x.AvailableQuantity)
-            .HasColumnType("decimal(18,4)")
+            .HasColumnType("decimal(34,15)")
             .HasComputedColumnSql("[QuantityOnHand] - [ReservedQuantity]");
 
         builder.HasQueryFilter(x => x.Product != null && !x.Product.IsDeleted);
