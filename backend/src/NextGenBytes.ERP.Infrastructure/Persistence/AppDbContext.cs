@@ -10,6 +10,7 @@ using NextGenBytes.ERP.Domain.Authentication;
 using NextGenBytes.ERP.Domain.Definitions;
 using NextGenBytes.ERP.Domain.Inventory;
 using NextGenBytes.ERP.Domain.Payroll;
+using NextGenBytes.ERP.Domain.Production;
 using NextGenBytes.ERP.Domain.Products;
 using NextGenBytes.ERP.Domain.SalesOrders;
 using NextGenBytes.ERP.Infrastructure.Identity;
@@ -61,7 +62,16 @@ public sealed class AppDbContext
 
     public DbSet<Product> Products => Set<Product>();
 
+    // Production Module
+    public DbSet<ItemRecipe> ItemRecipes => Set<ItemRecipe>();
+    public DbSet<ItemRecipeItem> ItemRecipeItems => Set<ItemRecipeItem>();
+    public DbSet<MaterialRequirement> MaterialRequirements => Set<MaterialRequirement>();
+    public DbSet<MaterialRequirementItem> MaterialRequirementItems => Set<MaterialRequirementItem>();
+    public DbSet<MaterialRequirementBreakdownNode> MaterialRequirementBreakdownNodes => Set<MaterialRequirementBreakdownNode>();
+    public DbSet<StockReservation> StockReservations => Set<StockReservation>();
+
     public DbSet<SalesOrder> SalesOrders => Set<SalesOrder>();
+    public DbSet<SalesOrderDepartment> SalesOrderDepartments => Set<SalesOrderDepartment>();
     public DbSet<SalesOrderItem> SalesOrderItems => Set<SalesOrderItem>();
 
     public DbSet<OpeningStock> OpeningStocks => Set<OpeningStock>();

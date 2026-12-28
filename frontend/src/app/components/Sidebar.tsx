@@ -27,6 +27,10 @@ import {
   CalendarCheck,
   CreditCard,
   Calculator,
+  ListOrdered,
+  FilePlus2,
+  Factory,
+  ScrollText,
 } from "lucide-react"
 
 interface NavItem {
@@ -65,7 +69,8 @@ const navigation: NavItem[] = [
     module: "salesOrders",
     permission: "Orders.View",
     children: [
-      { name: "Sales Orders", icon: ShoppingBag, path: "/sales", permission: "Orders.View" },
+      { name: "Order List", icon: ListOrdered, path: "/sales", permission: "Orders.View" },
+      { name: "Create Sales Order", icon: FilePlus2, path: "/sales/sales-orders/new", permission: "Orders.View" },
     ],
   },
   { name: "Purchases", icon: Briefcase, path: "/purchases", module: "purchases" },
@@ -80,6 +85,16 @@ const navigation: NavItem[] = [
       { name: "Opening Stock", icon: ClipboardList, path: "/inventory/opening-stock", permission: "Inventory.View" },
       { name: "Stock Summary", icon: Layers, path: "/inventory/stock", permission: "Inventory.View" },
       { name: "Transactions", icon: ArrowLeftRight, path: "/inventory/transactions", permission: "Inventory.View" },
+    ],
+  },
+  {
+    name: "Production",
+    icon: Factory,
+    module: "production",
+    permission: "Production.View",
+    children: [
+      { name: "Item Recipes", icon: ScrollText, path: "/production/item-recipes", permission: "Production.View" },
+      { name: "Bill Of Material", icon: ClipboardList, path: "/production/material-requirements", permission: "Production.View" },
     ],
   },
   { name: "Reports", icon: BarChart3, path: "/reports" },
@@ -268,6 +283,7 @@ export function Sidebar() {
                       <NavLink
                         key={child.path}
                         to={child.path}
+                        end
                         className={({ isActive }) =>
                           cn(
                             "flex items-center gap-3 rounded-lg px-3 py-2 text-xs font-medium transition-all",

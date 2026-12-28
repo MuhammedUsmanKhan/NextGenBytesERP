@@ -27,6 +27,13 @@ const Purchases = lazy(() => import("@/app/routes/Purchases"))
 const Reports = lazy(() => import("@/app/routes/Reports"))
 const Settings = lazy(() => import("@/app/routes/Settings"))
 
+// Production module chunks
+const ItemRecipesListPage = lazy(() => import("@/features/production/components/ItemRecipesListPage"))
+const ItemRecipeFormPage = lazy(() => import("@/features/production/components/ItemRecipeFormPage"))
+const ItemRecipeViewPage = lazy(() => import("@/features/production/components/ItemRecipeViewPage"))
+const MaterialRequirementsListPage = lazy(() => import("@/features/production/components/MaterialRequirementsListPage"))
+const MaterialRequirementFormPage = lazy(() => import("@/features/production/components/MaterialRequirementFormPage"))
+
 // Payroll module chunks
 const EmployeeListPage = lazy(() => import("@/features/payroll/components/EmployeeListPage"))
 const AttendancePage = lazy(() => import("@/features/payroll/components/AttendancePage"))
@@ -107,6 +114,22 @@ export default function App() {
                   {/* Purchases Module */}
                   <Route element={<ModuleRoute module="purchases" />}>
                     <Route path="purchases" element={<Purchases />} />
+                  </Route>
+
+                  {/* Production Module */}
+                  <Route element={<ModuleRoute module="production" />}>
+                    <Route element={<PermissionRoute permission="Production.View" />}>
+                      <Route path="production/item-recipes" element={<ItemRecipesListPage />} />
+                      <Route path="production/item-recipes/:id" element={<ItemRecipeViewPage />} />
+                      <Route path="production/material-requirements" element={<MaterialRequirementsListPage />} />
+                      <Route path="production/material-requirements/:id" element={<MaterialRequirementFormPage />} />
+                    </Route>
+                    <Route element={<PermissionRoute permission="Production.Manage" />}>
+                      <Route path="production/item-recipes/new" element={<ItemRecipeFormPage />} />
+                      <Route path="production/item-recipes/:id/edit" element={<ItemRecipeFormPage />} />
+                      <Route path="production/material-requirements/new" element={<MaterialRequirementFormPage />} />
+                      <Route path="production/material-requirements/:id/edit" element={<MaterialRequirementFormPage />} />
+                    </Route>
                   </Route>
 
                   {/* Administration & Audit Logs */}

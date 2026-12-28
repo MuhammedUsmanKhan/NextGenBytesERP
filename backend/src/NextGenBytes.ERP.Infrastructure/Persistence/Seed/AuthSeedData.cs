@@ -43,6 +43,8 @@ public static class AuthSeedData
     public static readonly Guid PermInventoryManage = Guid.Parse("A1B2C3D4-E5F6-7890-0000-000000000022");
     public static readonly Guid PermProductsView = Guid.Parse("A1B2C3D4-E5F6-7890-0000-000000000023");
     public static readonly Guid PermProductsManage = Guid.Parse("A1B2C3D4-E5F6-7890-0000-000000000024");
+    public static readonly Guid PermProductionView = Guid.Parse("A1B2C3D4-E5F6-7890-0000-000000000025");
+    public static readonly Guid PermProductionManage = Guid.Parse("A1B2C3D4-E5F6-7890-0000-000000000026");
 
     public static IEnumerable<Permission> DefaultPermissions =>
     [
@@ -79,6 +81,8 @@ public static class AuthSeedData
         new(PermInventoryManage, "Inventory.Manage", "Create opening stock and manage inventory"),
         new(PermProductsView, "Products.View", "View products"),
         new(PermProductsManage, "Products.Manage", "Create, edit, and delete products"),
+        new(PermProductionView, "Production.View", "View production item recipes"),
+        new(PermProductionManage, "Production.Manage", "Create, edit, duplicate, and delete item recipes"),
     ];
 
     public static IEnumerable<ApplicationRole> DefaultRoles =>
@@ -124,6 +128,8 @@ public static class AuthSeedData
         new(AdminRoleId, PermInventoryManage),
         new(AdminRoleId, PermProductsView),
         new(AdminRoleId, PermProductsManage),
+        new(AdminRoleId, PermProductionView),
+        new(AdminRoleId, PermProductionManage),
 
         // Editor — standard operational edits (excludes user/role admin, payroll approve/override, OT approval/adjustments, attendance override)
         new(EditorRoleId, PermOrdersView),
@@ -144,6 +150,8 @@ public static class AuthSeedData
         new(EditorRoleId, PermPayrollView),
         new(EditorRoleId, PermOvertimePolicyView),
         new(EditorRoleId, PermOvertimeRequestView),
+        new(EditorRoleId, PermProductionView),
+        new(EditorRoleId, PermProductionManage),
 
         // Viewer — read-only view permissions (excludes AuditLogs.View)
         new(ViewerRoleId, PermOrdersView),
@@ -156,6 +164,7 @@ public static class AuthSeedData
         new(ViewerRoleId, PermPayrollView),
         new(ViewerRoleId, PermInventoryView),
         new(ViewerRoleId, PermProductsView),
+        new(ViewerRoleId, PermProductionView),
     ];
 
     public static void Seed(ModelBuilder builder)
