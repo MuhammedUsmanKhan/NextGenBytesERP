@@ -33,6 +33,7 @@ describe("useModuleStore & Definitions visibility matrix", () => {
     expect(state.isModuleEnabled("payroll")).toBe(false)
     expect(state.isModuleEnabled("inventory")).toBe(false)
     expect(state.isModuleEnabled("definitions")).toBe(false)
+    expect(state.isModuleEnabled("production")).toBe(false)
   })
 
   it("populates ActiveModules and sets isLoaded=true on success", async () => {

@@ -162,6 +162,50 @@ public sealed class ModuleGateIntegrationTests : IClassFixture<WebApplicationFac
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
+    [Fact]
+    public async Task EnvFlags_EnableInventoryAndDisablePayroll_GatesEndpointsAndSystemModules()
+    {
+        using var client = CreateClient(new Dictionary<string, string?>
+        {
+            ["ENABLE_PAYROLL"] = "false",
+            ["ENABLE_INVENTORY"] = "true"
+        });
+
+        var modulesResp = await client.GetAsync("/api/v1/system/modules");
+        modulesResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var modulesJson = await modulesResp.Content.ReadAsStringAsync();
+        modulesJson.Should().Contain("\"payroll\":false");
+        modulesJson.Should().Contain("\"inventory\":true");
+
+        var productsResp = await client.GetAsync("/api/v1/products");
+        productsResp.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var employeesResp = await client.GetAsync("/api/v1/employees");
+        employeesResp.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task EnvFlags_EnablePayrollAndDisableInventory_GatesEndpointsAndSystemModules()
+    {
+        using var client = CreateClient(new Dictionary<string, string?>
+        {
+            ["ENABLE_PAYROLL"] = "true",
+            ["ENABLE_INVENTORY"] = "false"
+        });
+
+        var modulesResp = await client.GetAsync("/api/v1/system/modules");
+        modulesResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var modulesJson = await modulesResp.Content.ReadAsStringAsync();
+        modulesJson.Should().Contain("\"payroll\":true");
+        modulesJson.Should().Contain("\"inventory\":false");
+
+        var productsResp = await client.GetAsync("/api/v1/products");
+        productsResp.StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        var employeesResp = await client.GetAsync("/api/v1/employees");
+        employeesResp.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
     private HttpClient CreateClient(Dictionary<string, string?> moduleSettings)
     {
         var factory = _baseFactory.WithWebHostBuilder(builder =>
@@ -191,7 +235,10 @@ public sealed class ModuleGateIntegrationTests : IClassFixture<WebApplicationFac
             new(JwtRegisteredClaimNames.Email, "module-test@example.com"),
             new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
             new("permission", "Definitions.View"),
-            new("permission", "Definitions.Edit")
+            new("permission", "Definitions.Edit"),
+            new("permission", "Payroll.View"),
+            new("permission", "Products.View"),
+            new("permission", "Inventory.View")
         };
 
         var token = new JwtSecurityToken(

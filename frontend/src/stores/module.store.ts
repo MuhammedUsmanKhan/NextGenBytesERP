@@ -9,6 +9,7 @@ export interface ActiveModules {
   purchases: boolean
   auditLogs: boolean
   administration: boolean
+  production: boolean
 }
 
 export const FAIL_CLOSED_MODULES: ActiveModules = {
@@ -19,6 +20,7 @@ export const FAIL_CLOSED_MODULES: ActiveModules = {
   purchases: false,
   auditLogs: false,
   administration: false,
+  production: false,
 }
 
 interface ModuleState {

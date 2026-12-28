@@ -1,6 +1,5 @@
 using System.Text;
 using System.Threading.RateLimiting;
-using DotNetEnv;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -16,13 +15,12 @@ using NextGenBytes.ERP.Application.Common.Options;
 using NextGenBytes.ERP.Application.Payroll.Interfaces;
 using NextGenBytes.ERP.Infrastructure;
 
-var preHostEnv = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT");
-if (!string.Equals(preHostEnv, "Production", StringComparison.OrdinalIgnoreCase))
-{
-    Env.TraversePath().Load();
-}
-
 var builder = WebApplication.CreateBuilder(args);
+
+if (!builder.Environment.IsProduction() && !builder.Environment.IsEnvironment("Testing"))
+{
+    builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: true);
+}
 
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
@@ -37,6 +35,33 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 
 builder.Services.Configure<ModuleOptions>(
     builder.Configuration.GetSection(ModuleOptions.SectionName));
+builder.Services.PostConfigure<ModuleOptions>(options =>
+{
+    if (TryGetBoolSetting(builder.Configuration, "ENABLE_PAYROLL", out var payroll))
+        options.Payroll = payroll;
+    if (TryGetBoolSetting(builder.Configuration, "ENABLE_INVENTORY", out var inventory))
+        options.Inventory = inventory;
+    if (TryGetBoolSetting(builder.Configuration, "ENABLE_DEFINITIONS", out var definitions))
+        options.Definitions = definitions;
+    if (TryGetBoolSetting(builder.Configuration, "ENABLE_SALES_ORDERS", out var salesOrders))
+        options.SalesOrders = salesOrders;
+    if (TryGetBoolSetting(builder.Configuration, "ENABLE_PURCHASES", out var purchases))
+        options.Purchases = purchases;
+    if (TryGetBoolSetting(builder.Configuration, "ENABLE_AUDIT_LOGS", out var auditLogs))
+        options.AuditLogs = auditLogs;
+    if (TryGetBoolSetting(builder.Configuration, "ENABLE_ADMINISTRATION", out var administration))
+        options.Administration = administration;
+    if (TryGetBoolSetting(builder.Configuration, "ENABLE_PRODUCTION", out var production))
+        options.Production = production;
+});
+
+static bool TryGetBoolSetting(IConfiguration config, string key, out bool value)
+{
+    var raw = config[key];
+    return bool.TryParse(raw, out value);
+}
+builder.Services.Configure<CompanyOptions>(
+    builder.Configuration.GetSection(CompanyOptions.SectionName));
 
 builder.Services
     .AddApplication()

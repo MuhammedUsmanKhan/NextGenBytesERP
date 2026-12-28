@@ -11,10 +11,14 @@ namespace NextGenBytes.ERP.Api.Controllers.V1;
 public sealed class SystemController : ControllerBase
 {
     private readonly ModuleOptions _options;
+    private readonly CompanyOptions _companyOptions;
 
-    public SystemController(IOptions<ModuleOptions> options)
+    public SystemController(
+        IOptionsSnapshot<ModuleOptions> options,
+        IOptions<CompanyOptions> companyOptions)
     {
         _options = options.Value;
+        _companyOptions = companyOptions.Value;
     }
 
     [HttpGet("modules")]
@@ -25,6 +29,19 @@ public sealed class SystemController : ControllerBase
         {
             success = true,
             data = _options,
+            message = (string?)null,
+            traceId = HttpContext.TraceIdentifier
+        });
+    }
+
+    [HttpGet("company-profile")]
+    [EndpointSummary("Returns company profile details for printable documents")]
+    public IActionResult GetCompanyProfile()
+    {
+        return Ok(new
+        {
+            success = true,
+            data = _companyOptions,
             message = (string?)null,
             traceId = HttpContext.TraceIdentifier
         });

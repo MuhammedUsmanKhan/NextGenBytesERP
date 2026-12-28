@@ -11,6 +11,7 @@ public sealed class ModuleOptions
     public bool Purchases { get; set; } = false;
     public bool AuditLogs { get; set; } = true;
     public bool Administration { get; set; } = true;
+    public bool Production { get; set; } = false;
 
     public bool IsEnabled(string moduleName) => moduleName.ToLowerInvariant() switch
     {
@@ -21,6 +22,7 @@ public sealed class ModuleOptions
         "purchases" => Purchases,
         "auditlogs" => AuditLogs,
         "administration" or "admin" => Administration,
+        "production" => Production,
         _ => false
     };
 }
