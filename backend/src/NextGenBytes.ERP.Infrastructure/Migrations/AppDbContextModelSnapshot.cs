@@ -411,6 +411,60 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                             Id = new Guid("a1b2c3d4-e5f6-7890-0000-000000000026"),
                             Description = "Create, edit, duplicate, and delete item recipes",
                             Name = "Production.Manage"
+                        },
+                        new
+                        {
+                            Id = new Guid("a1b2c3d4-e5f6-7890-0000-000000000027"),
+                            Description = "View purchase orders and goods receipts",
+                            Name = "Purchases.View"
+                        },
+                        new
+                        {
+                            Id = new Guid("a1b2c3d4-e5f6-7890-0000-000000000028"),
+                            Description = "Create, edit, and cancel draft purchase orders",
+                            Name = "Purchases.Manage"
+                        },
+                        new
+                        {
+                            Id = new Guid("a1b2c3d4-e5f6-7890-0000-000000000029"),
+                            Description = "Approve and cancel approved purchase orders",
+                            Name = "Purchases.Approve"
+                        },
+                        new
+                        {
+                            Id = new Guid("a1b2c3d4-e5f6-7890-0000-000000000030"),
+                            Description = "Receive goods against approved purchase orders",
+                            Name = "Purchases.Receive"
+                        },
+                        new
+                        {
+                            Id = new Guid("a1b2c3d4-e5f6-7890-0000-000000000031"),
+                            Description = "View goods receiving notes",
+                            Name = "GoodsReceipts.View"
+                        },
+                        new
+                        {
+                            Id = new Guid("a1b2c3d4-e5f6-7890-0000-000000000032"),
+                            Description = "Create goods receiving notes",
+                            Name = "GoodsReceipts.Create"
+                        },
+                        new
+                        {
+                            Id = new Guid("a1b2c3d4-e5f6-7890-0000-000000000033"),
+                            Description = "Edit goods receiving notes",
+                            Name = "GoodsReceipts.Edit"
+                        },
+                        new
+                        {
+                            Id = new Guid("a1b2c3d4-e5f6-7890-0000-000000000034"),
+                            Description = "Delete goods receiving notes",
+                            Name = "GoodsReceipts.Delete"
+                        },
+                        new
+                        {
+                            Id = new Guid("a1b2c3d4-e5f6-7890-0000-000000000035"),
+                            Description = "Print goods receiving notes",
+                            Name = "GoodsReceipts.Print"
                         });
                 });
 
@@ -672,6 +726,51 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                         },
                         new
                         {
+                            RoleId = new Guid("c1a2b3c4-d5e6-7890-abcd-ef1234567890"),
+                            PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000027")
+                        },
+                        new
+                        {
+                            RoleId = new Guid("c1a2b3c4-d5e6-7890-abcd-ef1234567890"),
+                            PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000028")
+                        },
+                        new
+                        {
+                            RoleId = new Guid("c1a2b3c4-d5e6-7890-abcd-ef1234567890"),
+                            PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000029")
+                        },
+                        new
+                        {
+                            RoleId = new Guid("c1a2b3c4-d5e6-7890-abcd-ef1234567890"),
+                            PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000030")
+                        },
+                        new
+                        {
+                            RoleId = new Guid("c1a2b3c4-d5e6-7890-abcd-ef1234567890"),
+                            PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000031")
+                        },
+                        new
+                        {
+                            RoleId = new Guid("c1a2b3c4-d5e6-7890-abcd-ef1234567890"),
+                            PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000032")
+                        },
+                        new
+                        {
+                            RoleId = new Guid("c1a2b3c4-d5e6-7890-abcd-ef1234567890"),
+                            PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000033")
+                        },
+                        new
+                        {
+                            RoleId = new Guid("c1a2b3c4-d5e6-7890-abcd-ef1234567890"),
+                            PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000034")
+                        },
+                        new
+                        {
+                            RoleId = new Guid("c1a2b3c4-d5e6-7890-abcd-ef1234567890"),
+                            PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000035")
+                        },
+                        new
+                        {
                             RoleId = new Guid("d2b3c4d5-e6f7-8901-bcde-f12345678901"),
                             PermissionId = new Guid("a1b2c3d4-e5f6-7890-abcd-ef1234567890")
                         },
@@ -772,6 +871,41 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                         },
                         new
                         {
+                            RoleId = new Guid("d2b3c4d5-e6f7-8901-bcde-f12345678901"),
+                            PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000027")
+                        },
+                        new
+                        {
+                            RoleId = new Guid("d2b3c4d5-e6f7-8901-bcde-f12345678901"),
+                            PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000028")
+                        },
+                        new
+                        {
+                            RoleId = new Guid("d2b3c4d5-e6f7-8901-bcde-f12345678901"),
+                            PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000030")
+                        },
+                        new
+                        {
+                            RoleId = new Guid("d2b3c4d5-e6f7-8901-bcde-f12345678901"),
+                            PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000031")
+                        },
+                        new
+                        {
+                            RoleId = new Guid("d2b3c4d5-e6f7-8901-bcde-f12345678901"),
+                            PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000032")
+                        },
+                        new
+                        {
+                            RoleId = new Guid("d2b3c4d5-e6f7-8901-bcde-f12345678901"),
+                            PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000033")
+                        },
+                        new
+                        {
+                            RoleId = new Guid("d2b3c4d5-e6f7-8901-bcde-f12345678901"),
+                            PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000035")
+                        },
+                        new
+                        {
                             RoleId = new Guid("e3c4d5e6-f7a8-9012-cdef-123456789012"),
                             PermissionId = new Guid("a1b2c3d4-e5f6-7890-abcd-ef1234567890")
                         },
@@ -824,6 +958,16 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                         {
                             RoleId = new Guid("e3c4d5e6-f7a8-9012-cdef-123456789012"),
                             PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000025")
+                        },
+                        new
+                        {
+                            RoleId = new Guid("e3c4d5e6-f7a8-9012-cdef-123456789012"),
+                            PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000027")
+                        },
+                        new
+                        {
+                            RoleId = new Guid("e3c4d5e6-f7a8-9012-cdef-123456789012"),
+                            PermissionId = new Guid("a1b2c3d4-e5f6-7890-0000-000000000031")
                         });
                 });
 
@@ -4098,6 +4242,433 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                     b.ToTable("Products", (string)null);
                 });
 
+            modelBuilder.Entity("NextGenBytes.ERP.Domain.Purchases.GoodsReceipt", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ContainerNumber")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("GETUTCDATE()");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("DcNumber")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasDefaultValue("");
+
+                    b.Property<string>("DeleteReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("DeletedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsInvoiced")
+                        .HasColumnType("bit");
+
+                    b.Property<Guid>("PurchaseOrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("ReceiptDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ReceiptNumber")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("Remarks")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("SealNumber")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)")
+                        .HasDefaultValue("Received");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("VehicleNumber")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("VendorAddress")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<Guid>("VendorId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("WarehouseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PurchaseOrderId");
+
+                    b.HasIndex("ReceiptNumber")
+                        .IsUnique();
+
+                    b.HasIndex("WarehouseId");
+
+                    b.HasIndex("VendorId", "DcNumber");
+
+                    b.ToTable("GoodsReceipts", (string)null);
+                });
+
+            modelBuilder.Entity("NextGenBytes.ERP.Domain.Purchases.GoodsReceiptClaimAllocation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("GoodsReceiptItemId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("PurchaseOrderClaimId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Quantity")
+                        .HasColumnType("decimal(33,15)");
+
+                    b.Property<Guid>("StockReservationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GoodsReceiptItemId");
+
+                    b.HasIndex("PurchaseOrderClaimId");
+
+                    b.HasIndex("StockReservationId");
+
+                    b.ToTable("GoodsReceiptClaimAllocations", (string)null);
+                });
+
+            modelBuilder.Entity("NextGenBytes.ERP.Domain.Purchases.GoodsReceiptItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<Guid>("GoodsReceiptId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("LotNumber")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<decimal>("PreviousAverageCost")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(18,4)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<decimal>("PreviousQuantityOnHand")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(33,15)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("PurchaseOrderItemId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("ReceivedQuantity")
+                        .HasColumnType("decimal(33,15)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("UnitPrice")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(18,4)")
+                        .HasDefaultValue(0m);
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GoodsReceiptId");
+
+                    b.HasIndex("ProductId");
+
+                    b.HasIndex("PurchaseOrderItemId");
+
+                    b.ToTable("GoodsReceiptItems", (string)null);
+                });
+
+            modelBuilder.Entity("NextGenBytes.ERP.Domain.Purchases.PurchaseOrder", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("GETUTCDATE()");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("ExpectedDeliveryDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsShortClosed")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime>("OrderDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("PaymentTerms")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("PurchaseOrderNumber")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("Reference")
+                        .HasMaxLength(250)
+                        .HasColumnType("nvarchar(250)");
+
+                    b.Property<string>("Remarks")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("ShortCloseReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime?>("ShortClosedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ShortClosedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)")
+                        .HasDefaultValue("Draft");
+
+                    b.Property<decimal>("TotalAmount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(18,4)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("VendorAddress")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<Guid>("VendorId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("WarehouseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PurchaseOrderNumber")
+                        .IsUnique();
+
+                    b.HasIndex("VendorId");
+
+                    b.HasIndex("WarehouseId");
+
+                    b.HasIndex("Status", "WarehouseId");
+
+                    b.ToTable("PurchaseOrders", (string)null);
+                });
+
+            modelBuilder.Entity("NextGenBytes.ERP.Domain.Purchases.PurchaseOrderClaim", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("ClaimedQuantity")
+                        .HasColumnType("decimal(33,15)");
+
+                    b.Property<decimal>("ConvertedToReservationQty")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(33,15)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("GETUTCDATE()");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<Guid>("MaterialRequirementId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("MaterialRequirementItemId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("PurchaseOrderItemId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasDefaultValue("Active");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MaterialRequirementItemId");
+
+                    b.HasIndex("MaterialRequirementId", "Status");
+
+                    b.HasIndex("PurchaseOrderItemId", "Status");
+
+                    b.ToTable("PurchaseOrderClaims", (string)null);
+                });
+
+            modelBuilder.Entity("NextGenBytes.ERP.Domain.Purchases.PurchaseOrderItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("DeliveryDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<decimal>("LineAmount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(18,4)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<Guid?>("MaterialRequirementItemId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("OrderedQuantity")
+                        .HasColumnType("decimal(33,15)");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("PurchaseOrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("ReceivedQuantity")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(33,15)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("UnitPrice")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(18,4)")
+                        .HasDefaultValue(0m);
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MaterialRequirementItemId");
+
+                    b.HasIndex("ProductId");
+
+                    b.HasIndex("PurchaseOrderId", "SortOrder");
+
+                    b.ToTable("PurchaseOrderItems", (string)null);
+                });
+
             modelBuilder.Entity("NextGenBytes.ERP.Domain.SalesOrders.SalesOrder", b =>
                 {
                     b.Property<Guid>("Id")
@@ -4886,6 +5457,142 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
                     b.Navigation("Unit");
                 });
 
+            modelBuilder.Entity("NextGenBytes.ERP.Domain.Purchases.GoodsReceipt", b =>
+                {
+                    b.HasOne("NextGenBytes.ERP.Domain.Purchases.PurchaseOrder", "PurchaseOrder")
+                        .WithMany("GoodsReceipts")
+                        .HasForeignKey("PurchaseOrderId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("NextGenBytes.ERP.Domain.Definitions.Vendor", "Vendor")
+                        .WithMany()
+                        .HasForeignKey("VendorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("NextGenBytes.ERP.Domain.Definitions.Warehouse", "Warehouse")
+                        .WithMany()
+                        .HasForeignKey("WarehouseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("PurchaseOrder");
+
+                    b.Navigation("Vendor");
+
+                    b.Navigation("Warehouse");
+                });
+
+            modelBuilder.Entity("NextGenBytes.ERP.Domain.Purchases.GoodsReceiptClaimAllocation", b =>
+                {
+                    b.HasOne("NextGenBytes.ERP.Domain.Purchases.GoodsReceiptItem", "GoodsReceiptItem")
+                        .WithMany("ClaimAllocations")
+                        .HasForeignKey("GoodsReceiptItemId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("NextGenBytes.ERP.Domain.Purchases.PurchaseOrderClaim", "PurchaseOrderClaim")
+                        .WithMany()
+                        .HasForeignKey("PurchaseOrderClaimId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("GoodsReceiptItem");
+
+                    b.Navigation("PurchaseOrderClaim");
+                });
+
+            modelBuilder.Entity("NextGenBytes.ERP.Domain.Purchases.GoodsReceiptItem", b =>
+                {
+                    b.HasOne("NextGenBytes.ERP.Domain.Purchases.GoodsReceipt", "GoodsReceipt")
+                        .WithMany("Items")
+                        .HasForeignKey("GoodsReceiptId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("NextGenBytes.ERP.Domain.Products.Product", "Product")
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("NextGenBytes.ERP.Domain.Purchases.PurchaseOrderItem", "PurchaseOrderItem")
+                        .WithMany()
+                        .HasForeignKey("PurchaseOrderItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("GoodsReceipt");
+
+                    b.Navigation("Product");
+
+                    b.Navigation("PurchaseOrderItem");
+                });
+
+            modelBuilder.Entity("NextGenBytes.ERP.Domain.Purchases.PurchaseOrder", b =>
+                {
+                    b.HasOne("NextGenBytes.ERP.Domain.Definitions.Vendor", "Vendor")
+                        .WithMany()
+                        .HasForeignKey("VendorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("NextGenBytes.ERP.Domain.Definitions.Warehouse", "Warehouse")
+                        .WithMany()
+                        .HasForeignKey("WarehouseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Vendor");
+
+                    b.Navigation("Warehouse");
+                });
+
+            modelBuilder.Entity("NextGenBytes.ERP.Domain.Purchases.PurchaseOrderClaim", b =>
+                {
+                    b.HasOne("NextGenBytes.ERP.Domain.Production.MaterialRequirement", "MaterialRequirement")
+                        .WithMany()
+                        .HasForeignKey("MaterialRequirementId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("NextGenBytes.ERP.Domain.Production.MaterialRequirementItem", "MaterialRequirementItem")
+                        .WithMany()
+                        .HasForeignKey("MaterialRequirementItemId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("NextGenBytes.ERP.Domain.Purchases.PurchaseOrderItem", "PurchaseOrderItem")
+                        .WithMany("Claims")
+                        .HasForeignKey("PurchaseOrderItemId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("MaterialRequirement");
+
+                    b.Navigation("MaterialRequirementItem");
+
+                    b.Navigation("PurchaseOrderItem");
+                });
+
+            modelBuilder.Entity("NextGenBytes.ERP.Domain.Purchases.PurchaseOrderItem", b =>
+                {
+                    b.HasOne("NextGenBytes.ERP.Domain.Production.MaterialRequirementItem", "MaterialRequirementItem")
+                        .WithMany()
+                        .HasForeignKey("MaterialRequirementItemId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("NextGenBytes.ERP.Domain.Products.Product", "Product")
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("NextGenBytes.ERP.Domain.Purchases.PurchaseOrder", "PurchaseOrder")
+                        .WithMany("Items")
+                        .HasForeignKey("PurchaseOrderId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("MaterialRequirementItem");
+
+                    b.Navigation("Product");
+
+                    b.Navigation("PurchaseOrder");
+                });
+
             modelBuilder.Entity("NextGenBytes.ERP.Domain.SalesOrders.SalesOrder", b =>
                 {
                     b.HasOne("NextGenBytes.ERP.Domain.Definitions.Customer", "Customer")
@@ -5020,6 +5727,28 @@ namespace NextGenBytes.ERP.Infrastructure.Migrations
             modelBuilder.Entity("NextGenBytes.ERP.Domain.Production.MaterialRequirementBreakdownNode", b =>
                 {
                     b.Navigation("Children");
+                });
+
+            modelBuilder.Entity("NextGenBytes.ERP.Domain.Purchases.GoodsReceipt", b =>
+                {
+                    b.Navigation("Items");
+                });
+
+            modelBuilder.Entity("NextGenBytes.ERP.Domain.Purchases.GoodsReceiptItem", b =>
+                {
+                    b.Navigation("ClaimAllocations");
+                });
+
+            modelBuilder.Entity("NextGenBytes.ERP.Domain.Purchases.PurchaseOrder", b =>
+                {
+                    b.Navigation("GoodsReceipts");
+
+                    b.Navigation("Items");
+                });
+
+            modelBuilder.Entity("NextGenBytes.ERP.Domain.Purchases.PurchaseOrderItem", b =>
+                {
+                    b.Navigation("Claims");
                 });
 
             modelBuilder.Entity("NextGenBytes.ERP.Domain.SalesOrders.SalesOrder", b =>

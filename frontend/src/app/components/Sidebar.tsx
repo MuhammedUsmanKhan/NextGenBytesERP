@@ -31,6 +31,7 @@ import {
   FilePlus2,
   Factory,
   ScrollText,
+  PackageCheck,
 } from "lucide-react"
 
 interface NavItem {
@@ -73,7 +74,15 @@ const navigation: NavItem[] = [
       { name: "Create Sales Order", icon: FilePlus2, path: "/sales/sales-orders/new", permission: "Orders.View" },
     ],
   },
-  { name: "Purchases", icon: Briefcase, path: "/purchases", module: "purchases" },
+  {
+    name: "Purchasing",
+    icon: Briefcase,
+    module: "purchases",
+    children: [
+      { name: "Purchase Orders", icon: Briefcase, path: "/purchases", permission: "Purchases.View" },
+      { name: "Goods Receiving Notes", icon: PackageCheck, path: "/purchases/grns", permission: "GoodsReceipts.View" },
+    ],
+  },
   { name: "Definitions", icon: Sliders, path: "/definitions", module: "definitions", permission: "Definitions.View" },
   { name: "Products", icon: Package, path: "/products", module: "inventory", permission: "Products.View" },
   {

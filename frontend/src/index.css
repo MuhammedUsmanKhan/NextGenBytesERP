@@ -537,4 +537,50 @@ html.dark ::-webkit-scrollbar-thumb:hover {
   .item-recipe-print-root {
     page: item-recipe;
   }
+
+  @page purchase-order {
+    size: A4 portrait;
+    margin: 13mm 13mm 18mm 13mm;
+
+    @bottom-left {
+      content: var(--po-printed-footer, "");
+      font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+      font-size: 8pt;
+      color: #64748b;
+    }
+
+    @bottom-right {
+      content: "Page " counter(page) " of " counter(pages);
+      font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+      font-size: 8pt;
+      color: #64748b;
+    }
+  }
+
+  .purchase-order-print-root {
+    page: purchase-order;
+  }
+
+  @page goods-receipt {
+    size: A4 portrait;
+    margin: 13mm 13mm 18mm 13mm;
+
+    @bottom-left {
+      content: var(--grn-printed-footer, "");
+      font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+      font-size: 8pt;
+      color: #64748b;
+    }
+
+    @bottom-right {
+      content: "Page " counter(page) " of " counter(pages);
+      font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+      font-size: 8pt;
+      color: #64748b;
+    }
+  }
+
+  .goods-receipt-print-root {
+    page: goods-receipt;
+  }
 }

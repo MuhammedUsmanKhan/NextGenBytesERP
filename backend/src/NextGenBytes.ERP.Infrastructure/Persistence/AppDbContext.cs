@@ -12,6 +12,7 @@ using NextGenBytes.ERP.Domain.Inventory;
 using NextGenBytes.ERP.Domain.Payroll;
 using NextGenBytes.ERP.Domain.Production;
 using NextGenBytes.ERP.Domain.Products;
+using NextGenBytes.ERP.Domain.Purchases;
 using NextGenBytes.ERP.Domain.SalesOrders;
 using NextGenBytes.ERP.Infrastructure.Identity;
 using NextGenBytes.ERP.Infrastructure.Persistence.Seed;
@@ -73,6 +74,14 @@ public sealed class AppDbContext
     public DbSet<SalesOrder> SalesOrders => Set<SalesOrder>();
     public DbSet<SalesOrderDepartment> SalesOrderDepartments => Set<SalesOrderDepartment>();
     public DbSet<SalesOrderItem> SalesOrderItems => Set<SalesOrderItem>();
+
+    // Purchases Module
+    public DbSet<PurchaseOrder> PurchaseOrders => Set<PurchaseOrder>();
+    public DbSet<PurchaseOrderItem> PurchaseOrderItems => Set<PurchaseOrderItem>();
+    public DbSet<PurchaseOrderClaim> PurchaseOrderClaims => Set<PurchaseOrderClaim>();
+    public DbSet<GoodsReceipt> GoodsReceipts => Set<GoodsReceipt>();
+    public DbSet<GoodsReceiptItem> GoodsReceiptItems => Set<GoodsReceiptItem>();
+    public DbSet<GoodsReceiptClaimAllocation> GoodsReceiptClaimAllocations => Set<GoodsReceiptClaimAllocation>();
 
     public DbSet<OpeningStock> OpeningStocks => Set<OpeningStock>();
     public DbSet<InvEntity> Inventories => Set<InvEntity>();
@@ -168,6 +177,9 @@ public sealed class AppDbContext
                         e.Entity is not Sequence &&
                         e.Entity is not RefreshToken &&
                         e.Entity is not PayslipDenomination &&
+                        e.Entity is not GoodsReceipt &&
+                        e.Entity is not GoodsReceiptItem &&
+                        e.Entity is not GoodsReceiptClaimAllocation &&
                         e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
             .ToList();
 

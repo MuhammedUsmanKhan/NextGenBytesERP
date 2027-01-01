@@ -23,7 +23,10 @@ const Roles = lazy(() => import("@/app/routes/Roles"))
 const Sales = lazy(() => import("@/app/routes/Sales"))
 const SalesOrderForm = lazy(() => import("@/app/routes/SalesOrderForm"))
 const SalesOrderView = lazy(() => import("@/app/routes/SalesOrderView"))
-const Purchases = lazy(() => import("@/app/routes/Purchases"))
+const PurchaseOrdersListPage = lazy(() => import("@/features/purchases/components/PurchaseOrdersListPage"))
+const PurchaseOrderFormPage = lazy(() => import("@/features/purchases/components/PurchaseOrderFormPage"))
+const GoodsReceiptsListPage = lazy(() => import("@/features/purchases/components/GoodsReceiptsListPage"))
+const GoodsReceiptFormPage = lazy(() => import("@/features/purchases/components/GoodsReceiptFormPage"))
 const Reports = lazy(() => import("@/app/routes/Reports"))
 const Settings = lazy(() => import("@/app/routes/Settings"))
 
@@ -113,7 +116,24 @@ export default function App() {
 
                   {/* Purchases Module */}
                   <Route element={<ModuleRoute module="purchases" />}>
-                    <Route path="purchases" element={<Purchases />} />
+                    <Route element={<PermissionRoute permission="Purchases.View" />}>
+                      <Route path="purchases" element={<PurchaseOrdersListPage />} />
+                      <Route path="purchases/:id" element={<PurchaseOrderFormPage />} />
+                    </Route>
+                    <Route element={<PermissionRoute permission="Purchases.Manage" />}>
+                      <Route path="purchases/new" element={<PurchaseOrderFormPage />} />
+                      <Route path="purchases/:id/edit" element={<PurchaseOrderFormPage />} />
+                    </Route>
+                    <Route element={<PermissionRoute permission="GoodsReceipts.View" />}>
+                      <Route path="purchases/grns" element={<GoodsReceiptsListPage />} />
+                      <Route path="purchases/grns/:id" element={<GoodsReceiptFormPage />} />
+                    </Route>
+                    <Route element={<PermissionRoute permission="GoodsReceipts.Create" />}>
+                      <Route path="purchases/grns/new" element={<GoodsReceiptFormPage />} />
+                    </Route>
+                    <Route element={<PermissionRoute permission="GoodsReceipts.Edit" />}>
+                      <Route path="purchases/grns/:id/edit" element={<GoodsReceiptFormPage />} />
+                    </Route>
                   </Route>
 
                   {/* Production Module */}

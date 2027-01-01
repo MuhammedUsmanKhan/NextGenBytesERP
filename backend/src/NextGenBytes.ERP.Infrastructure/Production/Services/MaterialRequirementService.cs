@@ -6,6 +6,7 @@ using NextGenBytes.ERP.Application.Production.Interfaces;
 using NextGenBytes.ERP.Domain.Definitions;
 using NextGenBytes.ERP.Domain.Production;
 using NextGenBytes.ERP.Domain.Products;
+using NextGenBytes.ERP.Domain.Purchases;
 using NextGenBytes.ERP.Infrastructure.Persistence;
 
 namespace NextGenBytes.ERP.Infrastructure.Production.Services;
@@ -294,6 +295,82 @@ public sealed class MaterialRequirementService : IMaterialRequirementService
             });
         }
 
+        var itemsToClaim = requirement.CountOpenPOs
+            ? requirement.Items
+                .Select(i => new
+                {
+                    Item = i,
+                    ClaimNeeded = Math.Min(Math.Max(0m, i.RequiredQty - i.ReservedFromStockQty), i.OnOrderFreeQty)
+                })
+                .Where(x => x.ClaimNeeded > 0m)
+                .ToList()
+            : [];
+
+        if (itemsToClaim.Count > 0)
+        {
+            var claimProductIds = itemsToClaim.Select(x => x.Item.ProductId).Distinct().ToList();
+            var eligiblePoLines = await _context.PurchaseOrderItems
+                .Include(i => i.PurchaseOrder)
+                .Include(i => i.Claims)
+                .Where(i =>
+                    claimProductIds.Contains(i.ProductId) &&
+                    !i.PurchaseOrder.IsDeleted &&
+                    i.PurchaseOrder.WarehouseId == requirement.WarehouseId &&
+                    (i.PurchaseOrder.Status == "Approved" || i.PurchaseOrder.Status == "PartiallyReceived") &&
+                    i.OrderedQuantity > i.ReceivedQuantity)
+                .OrderBy(i => i.PurchaseOrder.OrderDate)
+                .ThenBy(i => i.PurchaseOrder.CreatedAt)
+                .ThenBy(i => i.SortOrder)
+                .ToListAsync();
+
+            var poLinesByProduct = eligiblePoLines
+                .GroupBy(i => i.ProductId)
+                .ToDictionary(g => g.Key, g => g.ToList());
+
+            foreach (var entry in itemsToClaim)
+            {
+                var remainingToClaim = entry.ClaimNeeded;
+                if (poLinesByProduct.TryGetValue(entry.Item.ProductId, out var lines))
+                {
+                    foreach (var poLine in lines)
+                    {
+                        if (remainingToClaim <= 0m)
+                            break;
+
+                        var activeClaimed = poLine.Claims
+                            .Where(c => c.Status == "Active")
+                            .Sum(c => c.ClaimedQuantity - c.ConvertedToReservationQty);
+                        var freeOnLine = Math.Max(0m, poLine.OrderedQuantity - poLine.ReceivedQuantity - activeClaimed);
+                        var take = Math.Min(remainingToClaim, freeOnLine);
+                        if (take <= 0m)
+                            continue;
+
+                        var claim = new PurchaseOrderClaim
+                        {
+                            Id = Guid.NewGuid(),
+                            PurchaseOrderItemId = poLine.Id,
+                            MaterialRequirementId = requirement.Id,
+                            MaterialRequirementItemId = entry.Item.Id,
+                            ClaimedQuantity = take,
+                            ConvertedToReservationQty = 0m,
+                            Status = "Active",
+                            CreatedAt = now,
+                            CreatedBy = confirmedBy
+                        };
+                        _context.PurchaseOrderClaims.Add(claim);
+                        poLine.Claims.Add(claim);
+                        remainingToClaim -= take;
+                    }
+                }
+
+                if (remainingToClaim > 0m)
+                {
+                    return ApiResponse<ConfirmMaterialRequirementResponse>.Fail(
+                        "Incoming PO quantity was modified concurrently by another user. Please recalculate and try again.");
+                }
+            }
+        }
+
         requirement.Status = "Confirmed";
         requirement.UpdatedAt = now;
         requirement.UpdatedBy = confirmedBy;
@@ -361,6 +438,17 @@ public sealed class MaterialRequirementService : IMaterialRequirementService
                 res.ReleasedAt = now;
                 res.ReleasedBy = cancelledBy;
             }
+        }
+
+        var activeClaims = await _context.PurchaseOrderClaims
+            .Where(c => c.MaterialRequirementId == id && c.Status == "Active")
+            .ToListAsync();
+
+        foreach (var claim in activeClaims)
+        {
+            claim.Status = "Cancelled";
+            claim.UpdatedAt = now;
+            claim.UpdatedBy = cancelledBy;
         }
 
         requirement.Status = "Cancelled";
@@ -454,6 +542,34 @@ public sealed class MaterialRequirementService : IMaterialRequirementService
             .ToDictionaryAsync(
                 inv => inv.ProductId,
                 inv => Math.Max(0m, inv.QuantityOnHand - inv.ReservedQuantity));
+
+        var remainingIncomingFree = new Dictionary<Guid, decimal>();
+        if (request.CountOpenPOs)
+        {
+            var openPoLines = await _context.PurchaseOrderItems
+                .AsNoTracking()
+                .Include(i => i.PurchaseOrder)
+                .Include(i => i.Claims)
+                .Where(i =>
+                    !i.PurchaseOrder.IsDeleted &&
+                    i.PurchaseOrder.WarehouseId == request.WarehouseId &&
+                    (i.PurchaseOrder.Status == "Approved" || i.PurchaseOrder.Status == "PartiallyReceived") &&
+                    i.OrderedQuantity > i.ReceivedQuantity)
+                .ToListAsync();
+
+            foreach (var line in openPoLines)
+            {
+                var activeClaimed = line.Claims
+                    .Where(c => c.Status == "Active" && (!excludeRequirementId.HasValue || c.MaterialRequirementId != excludeRequirementId.Value))
+                    .Sum(c => Math.Max(0m, c.ClaimedQuantity - c.ConvertedToReservationQty));
+                var lineFree = Math.Max(0m, line.OrderedQuantity - line.ReceivedQuantity - activeClaimed);
+                if (lineFree > 0m)
+                {
+                    remainingIncomingFree[line.ProductId] =
+                        remainingIncomingFree.GetValueOrDefault(line.ProductId, 0m) + lineFree;
+                }
+            }
+        }
 
         var breakdownNodes = new List<MaterialRequirementBreakdownNodeDto>();
         var materialTotals = new Dictionary<Guid, decimal>();
@@ -552,8 +668,13 @@ public sealed class MaterialRequirementService : IMaterialRequirementService
             if (used > 0m)
                 remainingAvailable[productId] = avail - used;
 
-            const decimal onOrderFree = 0m;
-            var rawToBuy = Math.Max(0m, requiredQty - used - onOrderFree);
+            var onOrderFree = request.CountOpenPOs ? remainingIncomingFree.GetValueOrDefault(productId, 0m) : 0m;
+            var shortAfterStock = Math.Max(0m, requiredQty - used);
+            var usedIncoming = request.CountOpenPOs ? Math.Min(shortAfterStock, onOrderFree) : 0m;
+            if (usedIncoming > 0m)
+                remainingIncomingFree[productId] = onOrderFree - usedIncoming;
+
+            var rawToBuy = Math.Max(0m, requiredQty - used - usedIncoming);
             var toBuy = RoundUpToDecimalPlaces(rawToBuy, decimalPlaces);
 
             itemDtos.Add(new MaterialRequirementItemDto(
@@ -746,6 +867,7 @@ public sealed class MaterialRequirementService : IMaterialRequirementService
                 a.RoundedRequiredQty != b.RoundedRequiredQty ||
                 a.AvailableStockQty != b.AvailableStockQty ||
                 a.ReservedFromStockQty != b.ReservedFromStockQty ||
+                a.OnOrderFreeQty != b.OnOrderFreeQty ||
                 a.ToBuyQty != b.ToBuyQty)
             {
                 return true;

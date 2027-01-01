@@ -45,6 +45,15 @@ public static class AuthSeedData
     public static readonly Guid PermProductsManage = Guid.Parse("A1B2C3D4-E5F6-7890-0000-000000000024");
     public static readonly Guid PermProductionView = Guid.Parse("A1B2C3D4-E5F6-7890-0000-000000000025");
     public static readonly Guid PermProductionManage = Guid.Parse("A1B2C3D4-E5F6-7890-0000-000000000026");
+    public static readonly Guid PermPurchasesView = Guid.Parse("A1B2C3D4-E5F6-7890-0000-000000000027");
+    public static readonly Guid PermPurchasesManage = Guid.Parse("A1B2C3D4-E5F6-7890-0000-000000000028");
+    public static readonly Guid PermPurchasesApprove = Guid.Parse("A1B2C3D4-E5F6-7890-0000-000000000029");
+    public static readonly Guid PermPurchasesReceive = Guid.Parse("A1B2C3D4-E5F6-7890-0000-000000000030");
+    public static readonly Guid PermGoodsReceiptsView = Guid.Parse("A1B2C3D4-E5F6-7890-0000-000000000031");
+    public static readonly Guid PermGoodsReceiptsCreate = Guid.Parse("A1B2C3D4-E5F6-7890-0000-000000000032");
+    public static readonly Guid PermGoodsReceiptsEdit = Guid.Parse("A1B2C3D4-E5F6-7890-0000-000000000033");
+    public static readonly Guid PermGoodsReceiptsDelete = Guid.Parse("A1B2C3D4-E5F6-7890-0000-000000000034");
+    public static readonly Guid PermGoodsReceiptsPrint = Guid.Parse("A1B2C3D4-E5F6-7890-0000-000000000035");
 
     public static IEnumerable<Permission> DefaultPermissions =>
     [
@@ -83,6 +92,15 @@ public static class AuthSeedData
         new(PermProductsManage, "Products.Manage", "Create, edit, and delete products"),
         new(PermProductionView, "Production.View", "View production item recipes"),
         new(PermProductionManage, "Production.Manage", "Create, edit, duplicate, and delete item recipes"),
+        new(PermPurchasesView, "Purchases.View", "View purchase orders and goods receipts"),
+        new(PermPurchasesManage, "Purchases.Manage", "Create, edit, and cancel draft purchase orders"),
+        new(PermPurchasesApprove, "Purchases.Approve", "Approve and cancel approved purchase orders"),
+        new(PermPurchasesReceive, "Purchases.Receive", "Receive goods against approved purchase orders"),
+        new(PermGoodsReceiptsView, "GoodsReceipts.View", "View goods receiving notes"),
+        new(PermGoodsReceiptsCreate, "GoodsReceipts.Create", "Create goods receiving notes"),
+        new(PermGoodsReceiptsEdit, "GoodsReceipts.Edit", "Edit goods receiving notes"),
+        new(PermGoodsReceiptsDelete, "GoodsReceipts.Delete", "Delete goods receiving notes"),
+        new(PermGoodsReceiptsPrint, "GoodsReceipts.Print", "Print goods receiving notes"),
     ];
 
     public static IEnumerable<ApplicationRole> DefaultRoles =>
@@ -130,6 +148,15 @@ public static class AuthSeedData
         new(AdminRoleId, PermProductsManage),
         new(AdminRoleId, PermProductionView),
         new(AdminRoleId, PermProductionManage),
+        new(AdminRoleId, PermPurchasesView),
+        new(AdminRoleId, PermPurchasesManage),
+        new(AdminRoleId, PermPurchasesApprove),
+        new(AdminRoleId, PermPurchasesReceive),
+        new(AdminRoleId, PermGoodsReceiptsView),
+        new(AdminRoleId, PermGoodsReceiptsCreate),
+        new(AdminRoleId, PermGoodsReceiptsEdit),
+        new(AdminRoleId, PermGoodsReceiptsDelete),
+        new(AdminRoleId, PermGoodsReceiptsPrint),
 
         // Editor — standard operational edits (excludes user/role admin, payroll approve/override, OT approval/adjustments, attendance override)
         new(EditorRoleId, PermOrdersView),
@@ -152,6 +179,13 @@ public static class AuthSeedData
         new(EditorRoleId, PermOvertimeRequestView),
         new(EditorRoleId, PermProductionView),
         new(EditorRoleId, PermProductionManage),
+        new(EditorRoleId, PermPurchasesView),
+        new(EditorRoleId, PermPurchasesManage),
+        new(EditorRoleId, PermPurchasesReceive),
+        new(EditorRoleId, PermGoodsReceiptsView),
+        new(EditorRoleId, PermGoodsReceiptsCreate),
+        new(EditorRoleId, PermGoodsReceiptsEdit),
+        new(EditorRoleId, PermGoodsReceiptsPrint),
 
         // Viewer — read-only view permissions (excludes AuditLogs.View)
         new(ViewerRoleId, PermOrdersView),
@@ -165,6 +199,8 @@ public static class AuthSeedData
         new(ViewerRoleId, PermInventoryView),
         new(ViewerRoleId, PermProductsView),
         new(ViewerRoleId, PermProductionView),
+        new(ViewerRoleId, PermPurchasesView),
+        new(ViewerRoleId, PermGoodsReceiptsView),
     ];
 
     public static void Seed(ModelBuilder builder)

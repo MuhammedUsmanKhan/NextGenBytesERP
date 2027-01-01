@@ -954,18 +954,32 @@ export default function MaterialRequirementFormPage() {
               Aggregated raw and packing materials across all production branches.
             </p>
           </div>
-          <span
-            title="Purchase Orders module is pending. Creating Draft POs will unlock once Purchase Orders are built."
-            className="inline-block"
-          >
+          {!isNew && requirement?.status === "Confirmed" && items.some((i) => i.toBuyQty > 0) ? (
             <button
               type="button"
-              disabled
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 text-slate-400 text-xs font-bold cursor-not-allowed"
+              onClick={() =>
+                navigate(
+                  `/purchases/new?materialRequirementId=${requirement.id}&warehouseId=${requirement.warehouseId}`
+                )
+              }
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold hover:bg-blue-700 shadow-xs cursor-pointer"
             >
               <ShoppingCart className="w-3.5 h-3.5" /> Create Draft PO
             </button>
-          </span>
+          ) : (
+            <span
+              title="Confirm this Bill of Material with shortages to create a Draft Purchase Order."
+              className="inline-block"
+            >
+              <button
+                type="button"
+                disabled
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 text-slate-400 text-xs font-bold cursor-not-allowed"
+              >
+                <ShoppingCart className="w-3.5 h-3.5" /> Create Draft PO
+              </button>
+            </span>
+          )}
         </CardHeader>
         <div className="overflow-x-auto">
           {items.length === 0 ? (
